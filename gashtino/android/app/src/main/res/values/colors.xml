@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design tokens from GASHTINO_UI_UX_CONCEPTS.md §2 / GASHTINO_ASSETS_SAMPLE/tokens.json -->
+<resources>
+    <color name="brand_primary">#FF087F83</color>
+    <color name="brand_primary_dark">#FF07545E</color>
+    <color name="brand_saffron">#FFF39A22</color>
+    <color name="brand_pomegranate">#FFC63B4A</color>
+    <color name="surface_paper">#FFFFF9EF</color>
+    <color name="surface_card">#FFFFFFFF</color>
+    <color name="text_ink">#FF10273A</color>
+    <color name="text_muted">#FF66727E</color>
+    <color name="state_success">#FF178B67</color>
+    <color name="state_warning">#FFC77A13</color>
+    <color name="state_error">#FFBA3541</color>
+
+    <!-- dark surfaces -->
+    <color name="dark_surface">#FF0E1B22</color>
+    <color name="dark_card">#FF16262F</color>
+    <color name="dark_text">#FFEAF2F0</color>
+</resources>

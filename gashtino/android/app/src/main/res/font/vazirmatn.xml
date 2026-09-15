@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vazirmatn v33 by Sina Akbari, SIL Open Font License 1.1 (see docs/DECISIONS.md) -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font android:fontStyle="normal" android:fontWeight="400" android:font="@font/vazirmatn_regular" />
+    <font android:fontStyle="normal" android:fontWeight="500" android:font="@font/vazirmatn_medium" />
+    <font android:fontStyle="normal" android:fontWeight="600" android:font="@font/vazirmatn_semibold" />
+    <font android:fontStyle="normal" android:fontWeight="700" android:font="@font/vazirmatn_bold" />
+    <font android:fontStyle="normal" android:fontWeight="800" android:font="@font/vazirmatn_extrabold" />
+</font-family>

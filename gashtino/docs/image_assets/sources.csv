@@ -1,0 +1,25 @@
+filename,generator,date,provenance,notes
+gas_destination_persian_garden.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; RGB PNG
+gas_destination_heritage_ruins.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; RGB PNG
+gas_destination_forest_lake.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; RGB PNG
+gas_destination_village_dusk.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; RGB PNG
+gas_destination_coastal_pier.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; RGB PNG
+gas_destination_desert_badlands.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; RGB PNG
+gas_onboarding_discover.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; transparent RGBA PNG
+gas_onboarding_passport.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; transparent RGBA PNG
+gas_onboarding_memory.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; transparent RGBA PNG
+gas_badge_heritage.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; transparent RGBA PNG
+gas_badge_nature.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; transparent RGBA PNG
+gas_badge_return.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; transparent RGBA PNG
+gas_badge_memory.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,Original project replacement; transparent RGBA PNG
+frame_tier_base.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New transparent border overlay; RGBA PNG
+frame_tier_bronze.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New transparent border overlay; RGBA PNG
+frame_tier_silver.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New transparent border overlay; RGBA PNG
+frame_tier_gold.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New transparent border overlay; RGBA PNG
+frame_tier_special.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New transparent border overlay; RGBA PNG
+gas_empty_queue.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New empty-state illustration; transparent RGBA PNG
+gas_empty_rewards.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New empty-state illustration; transparent RGBA PNG
+gas_empty_search.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New empty-state illustration; transparent RGBA PNG
+gas_reward_sample_campaign.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New campaign header; RGB PNG
+ic_launcher_monochrome.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,PNG alternative to requested vector layer; pure-white RGBA PNG
+gas_postcard_default.png,OpenAI built-in imagegen (Codex),2026-09-15,AI-generated in this task,New postcard default artwork; RGB PNG

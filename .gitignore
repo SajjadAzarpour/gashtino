@@ -1,0 +1,18 @@
+# Local tooling / session data
+.tools/
+.zcode/
+
+# Gradle / Android build artifacts
+.gradle/
+build/
+.kotlin/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
