@@ -463,18 +463,29 @@ fun MissionCard(
     sample: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    headerRes: Int = 0,
 ) {
     Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusPill(stringResource(R.string.stops_count, Persian.toPersianDigits(stops)), Teal)
-                if (sample) SampleBadge()
-                if (enrolled) StatusPill(stringResource(R.string.enrolled), Success)
+        Column {
+            if (headerRes != 0) {
+                Image(
+                    painterResource(headerRes), null,
+                    Modifier.fillMaxWidth().height(96.dp)
+                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)),
+                    contentScale = ContentScale.Crop,
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(titleFa, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(bodyFa, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.padding(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusPill(stringResource(R.string.stops_count, Persian.toPersianDigits(stops)), Teal)
+                    if (sample) SampleBadge()
+                    if (enrolled) StatusPill(stringResource(R.string.enrolled), Success)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(titleFa, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(bodyFa, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

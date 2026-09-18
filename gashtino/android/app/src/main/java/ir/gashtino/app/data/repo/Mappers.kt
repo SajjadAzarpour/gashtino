@@ -54,7 +54,7 @@ fun PlaceEntity.toDomain(): Place {
         categoryId = categoryId, provinceId = provinceId, countyId = countyId,
         point = GeoPoint(lat, lng), zone = poly,
         policy = LocationPolicy(zoneBufferMeters = zoneBufferMeters),
-        introFa = introFa, photoRes = photoRes, photoRights = photoRights,
+        introFa = introFa, photoRes = fixturePhotoRes(id, sample, photoRes), photoRights = photoRights,
         accessStatus = accessStatus, photographyRestricted = photographyRestricted,
         sourceRef = sourceRef, lastVerifiedAt = lastVerifiedAt,
         archived = archived, typicalMinutes = typicalMinutes,
@@ -64,6 +64,16 @@ fun PlaceEntity.toDomain(): Place {
         checkpoints = parseCheckpoints(checkpoints),
         sample = sample,
     )
+}
+
+fun fixturePhotoRes(placeId: String, sample: Boolean, current: String?): String? {
+    if (!sample || current != "gas_destination_persian_garden") return current
+    return when (placeId) {
+        "pl_garden_tehran" -> "gas_destination_garden_night"
+        "pl_garden_isfahan" -> "gas_destination_garden_autumn"
+        "pl_garden_fars" -> "gas_destination_garden_courtyard"
+        else -> current
+    }
 }
 
 private fun parsePolygon(json: String): List<GeoPoint> = try {

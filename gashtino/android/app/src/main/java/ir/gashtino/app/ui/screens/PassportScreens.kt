@@ -52,6 +52,7 @@ import ir.gashtino.app.ui.AppViewModel
 import ir.gashtino.app.ui.badgeResFor
 import ir.gashtino.app.ui.components.*
 import ir.gashtino.app.ui.ruleExplanation
+import ir.gashtino.app.ui.stampResFor
 import ir.gashtino.app.ui.tierText
 import ir.gashtino.app.ui.tierFrameRes
 import ir.gashtino.app.ui.ruleVersionOf
@@ -166,7 +167,7 @@ fun PassportScreen(nav: NavHostController, vm: PassportViewModel = hiltViewModel
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(state.recentStamps, key = { it.place.id }) { row ->
                         StampTile(
-                            badgeRes = R.drawable.gas_badge_heritage,
+                            badgeRes = stampResFor(row.place),
                             titleFa = row.place.nameFa,
                             dateFa = persianFormat(ir.gashtino.app.data.repo.persianOf(row.firstVisit)),
                             onClick = { nav.navigate(Routes.destCard(row.place.id)) },
@@ -427,7 +428,7 @@ fun ProvincePassportScreen(nav: NavHostController, provinceId: String, vm: Provi
                 OutlinedCard(onClick = { nav.navigate(Routes.destination(row.place.id)) }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         StampTile(
-                            badgeRes = R.drawable.gas_badge_heritage,
+                            badgeRes = stampResFor(row.place),
                             titleFa = row.place.nameFa,
                             dateFa = null,
                             locked = !row.visited,

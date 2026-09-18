@@ -62,6 +62,7 @@ import ir.gashtino.app.domain.repo.VisitRepository
 import ir.gashtino.app.ui.AppViewModel
 import ir.gashtino.app.ui.components.*
 import ir.gashtino.app.ui.stampEntrance
+import ir.gashtino.app.ui.stampResFor
 import ir.gashtino.app.ui.riseIn
 import ir.gashtino.app.ui.nav.Routes
 import ir.gashtino.app.ui.theme.*
@@ -147,7 +148,11 @@ class CheckInReadyViewModel @Inject constructor(
             _ui.value = _ui.value.copy(sample = null, inside = null, outsideMeters = null, accuracyOk = null)
             return@launch
         }
-        val s = locations.requestFresh() ?: return@launch
+        val s = try {
+            locations.requestFresh()
+        } catch (_: SecurityException) {
+            null
+        } ?: return@launch
         val inside = Geo.containsPoint(p.zone, s.point, p.policy.zoneBufferMeters)
         val uncertainInside = Geo.containsPoint(p.zone, s.point, (p.policy.zoneBufferMeters + s.accuracyMeters).coerceAtMost(300.0))
         val centroid = GeoPoint(p.zone.map { it.lat }.average(), p.zone.map { it.lng }.average())
@@ -277,7 +282,11 @@ class CameraViewModel @Inject constructor(
         // silently swap in a real fix). Otherwise take a fresh real sample.
         val sample = when {
             _ui.value.simulated -> locations.simulated(p.point)
-            locations.hasLocationPermission -> locations.requestFresh()
+            locations.hasLocationPermission -> try {
+                locations.requestFresh()
+            } catch (_: SecurityException) {
+                null
+            }
             else -> null
         }
         val now = Instant.now()
@@ -645,7 +654,7 @@ fun ApprovedScreen(nav: NavHostController, visitUuid: String, vm: ApprovedViewMo
             Text(stringResource(R.string.approved_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
             StampTile(
-                badgeRes = R.drawable.gas_badge_heritage,
+                badgeRes = stampResFor(state.place),
                 titleFa = state.place?.nameFa ?: "",
                 dateFa = ir.gashtino.app.data.repo.persianOf(state.visit!!.receiptAt ?: state.visit!!.capturedAt)
                     .let { ir.gashtino.app.core.time.persianFormat(it) },

@@ -1,14 +1,18 @@
 package ir.gashtino.app.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +53,14 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /* ============================================================== S23 === */
+
+private fun missionHeaderRes(missionId: String): Int = when (missionId) {
+    "ms_route_gardens" -> R.drawable.gas_mission_gardens
+    "ms_story_fortress" -> R.drawable.gas_mission_fortress
+    "ms_season_four" -> R.drawable.gas_mission_seasons
+    "ms_group_village" -> R.drawable.gas_mission_village
+    else -> 0
+}
 
 @HiltViewModel
 class MissionsViewModel @Inject constructor(
@@ -101,6 +113,7 @@ fun MissionsScreen(nav: NavHostController, vm: MissionsViewModel = hiltViewModel
                             enrolled = m.id in state.enrolled,
                             sample = m.sample,
                             onClick = { nav.navigate(Routes.mission(m.id)) },
+                            headerRes = missionHeaderRes(m.id),
                         )
                         Spacer(Modifier.height(8.dp))
                     }
@@ -165,6 +178,15 @@ fun MissionDetailScreen(nav: NavHostController, missionId: String, vm: MissionDe
         if (!state.ready) { Loader(Modifier.padding(p)); return@Scaffold }
         val m = state.mission!!
         Column(Modifier.padding(p).padding(16.dp).verticalScroll(rememberScrollState())) {
+            val headerRes = missionHeaderRes(m.id)
+            if (headerRes != 0) {
+                Image(
+                    painterResource(headerRes), null,
+                    Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (m.sample) SampleBadge()
                 if (m.storyFictional) StatusPill(stringResource(R.string.fiction_label), Pomegranate)
@@ -465,7 +487,7 @@ fun TripsScreen(nav: NavHostController, vm: TripsViewModel = hiltViewModel()) {
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.trip_planner), onBack = { nav.popBackStack() }) }) { p ->
         if (!state.ready) { Loader(Modifier.padding(p)); return@Scaffold }
         if (state.trips.isEmpty()) {
-            EmptyState(R.drawable.gas_onboarding_discover, stringResource(R.string.trips_empty),
+            EmptyState(R.drawable.gas_empty_trips, stringResource(R.string.trips_empty),
                 action = { PrimaryAction(stringResource(R.string.create_trip), { nav.navigate(Routes.TRIP_PLANNER) }) },
                 modifier = Modifier.padding(p))
         } else {

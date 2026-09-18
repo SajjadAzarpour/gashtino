@@ -1,11 +1,15 @@
 # Gashtino (گشتینو) — Implementation Status
 
-Last updated: 2026-09-15 · by: ZCode agent pass 5 (image assets, WebP optimization)
+Last updated: 2026-09-18 · generated-asset integration pass (17 Codex images + 15 vector repairs + lint green)
 Scope chosen by owner: **offline Android app first** (M0–M5 UI+logic vertical slices); backend/DB/admin portal are deferred with clean seams (see `DECISIONS.md` D-01/D-07).
 
 **Post-pass check — delivered image assets (pass 5).** All 24 files in `gashtino/docs/image_assets/` were validated against the brief (names, sizes, RGB/RGBA modes, transparency, `sources.csv` provenance) and installed into `drawable-nodpi/`; the monochrome launcher glyph was refit into the adaptive-icon safe zone and the `<monochrome>` layer was added to both mipmap XMLs. New art wired up: tier frames on S20 (`tierFrameRes`), empty-state illustrations for queue/rewards/search, postcard fallback art, and the sample reward header. A latent Latin-digit bug on the dest card date («1405/6/24») was caught during verification and fixed with `faDigits`. A follow-up check found the batch added **32.8 MB** of PNG payload to the APK; all 24 files were converted to WebP (q88–92, method 6; minSdk 26 has full WebP incl. alpha support), reducing the asset payload to 5.2 MB and the APK from ~56.5 MB to ~51.8 MB with identical resource names and zero code changes. Re-verified on device: destination, achievements and passport render the new art; **0 FATAL exceptions, 0 decode errors**; reference sweep shows no missing drawables; build + 34/34 tests green.
 
 ## Verified evidence (actual commands, exit codes)
+
+**Pass 6 — generated-asset integration (2026-09-18).** All 17 Codex-delivered WebPs in `drawable-nodpi/` are now referenced by code (verified by recursive source search + `R-def.txt` registration): 3 garden variants via `fixturePhotoRes()` in `Mappers.kt` (existing installs pick them up through the mapper, no reseed needed; only sample rows remapped); 5 rule badges in central `badgeResFor()` (`RulesUi.kt`), with Home's divergent substring mapping deleted; 3 category stamps via `stampResFor()` at all 3 `StampTile` sites (passport ×2, approved screen); 4 mission headers via a new `MissionCard(headerRes)` slot + detail-screen header (`missionHeaderRes()`); `gas_empty_saved`/`gas_empty_trips` on saved/trips empty states. All 15 blank vector stubs filled (map-pin, camera-off + 13 unreferenced). Lint fixed to **0 errors** (backup-rules file-domain include; `SecurityException` handling on both `requestFresh()` call sites — also closes a permission-revoke race). Full gate green: `assembleDebug + testDebugUnitTest + lintDebug` **BUILD SUCCESSFUL**, 34/34 tests, APK ~51.8 MB. Masters + `sources.csv` + contact sheet in `docs/generated_assets/2026-09-16/`. Re-audit 2026-09-18: badge map cross-checked against all 23 `SeedRules` IDs (`written_memories`→voice badge, `local_story`→contributor badge); mission-card header clipped to card top corners. Not run: emulator/device visual check (no device connected).
+
+| Step | Command (from `gashtino/android/`) | Result |
 
 | Step | Command (from `gashtino/android/`) | Result |
 |---|---|---|

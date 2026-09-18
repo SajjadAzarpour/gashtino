@@ -222,7 +222,7 @@ fun SearchResultsScreen(nav: NavHostController, initialQuery: String, vm: Search
                 if (state.results.isEmpty() && state.query.isNotBlank() && !state.searching) {
                     item {
                         EmptyState(
-                            illustrationRes = null,
+                            illustrationRes = R.drawable.gas_empty_search,
                             text = stringResource(R.string.no_results_hint),
                             action = {
                                 PrimaryAction(stringResource(R.string.suggest_title), { nav.navigate(Routes.SUGGEST_PLACE) })
@@ -352,7 +352,7 @@ fun SavedScreen(nav: NavHostController, vm: SavedViewModel = hiltViewModel()) {
         Column(Modifier.padding(p)) {
             if (state.ready && state.saved.isEmpty()) {
                 EmptyState(
-                    illustrationRes = R.drawable.gas_onboarding_discover,
+                    illustrationRes = R.drawable.gas_empty_saved,
                     text = stringResource(R.string.saved_empty),
                     action = { PrimaryAction(stringResource(R.string.nav_discover), { nav.navigate(Routes.DISCOVER) }) },
                 )

@@ -36,6 +36,7 @@ import ir.gashtino.app.domain.repo.PlaceRepository
 import ir.gashtino.app.domain.repo.SettingsRepository
 import ir.gashtino.app.domain.repo.TripRepository
 import ir.gashtino.app.ui.AppViewModel
+import ir.gashtino.app.ui.badgeResFor
 import ir.gashtino.app.ui.components.*
 import ir.gashtino.app.ui.riseIn
 import ir.gashtino.app.ui.nav.Routes
@@ -231,13 +232,7 @@ fun currentSeason(): PersianSeason =
 
 @Composable
 private fun StampBadgeFor(ruleId: String) {
-    val res = when {
-        ruleId.contains("village") || ruleId.contains("landscape") -> R.drawable.gas_badge_nature
-        ruleId.contains("photo") || ruleId.contains("memor") || ruleId.contains("voice") || ruleId.contains("written") -> R.drawable.gas_badge_memory
-        ruleId.contains("return") || ruleId.contains("year") || ruleId.contains("same_place") || ruleId.contains("master") -> R.drawable.gas_badge_return
-        else -> R.drawable.gas_badge_heritage
-    }
-    Image(painterResource(res), null, Modifier.size(40.dp))
+    Image(painterResource(badgeResFor(ruleId)), null, Modifier.size(40.dp))
 }
 
 @Composable
