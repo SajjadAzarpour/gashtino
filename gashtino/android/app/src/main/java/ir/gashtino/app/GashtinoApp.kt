@@ -5,6 +5,8 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
 import ir.gashtino.app.data.local.ContentSeeder
+import ir.gashtino.app.data.local.SettingsDao
+import ir.gashtino.app.data.sync.LocalReminderScheduler
 import ir.gashtino.app.data.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +19,7 @@ class GashtinoApp : Application(), Configuration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var seeder: ContentSeeder
+    @Inject lateinit var settings: SettingsDao
     @Inject lateinit var memories: ir.gashtino.app.domain.repo.MemoryRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -28,10 +31,11 @@ class GashtinoApp : Application(), Configuration.Provider {
         super.onCreate()
         scope.launch {
             seeder.seedIfNeeded()
+            LocalReminderScheduler.restore(this@GashtinoApp, settings)
             // Date capsules unlock when their moment passes: sweep expired ones.
             val now = System.currentTimeMillis()
             memories.expiredLockedCapsules(now).forEach { memories.unlock(it.id) }
-            // Re-attempt any interrupted queue on boot (resumable sync, spec §9).
+            // Re-attempt any interrupted local evaluation on boot (spec §9).
             SyncWorker.enqueue(this@GashtinoApp)
         }
     }

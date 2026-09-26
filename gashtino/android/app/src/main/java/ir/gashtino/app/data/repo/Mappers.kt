@@ -9,9 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Mappers + light domain models. Repository interfaces live in `domain/` (kept
- * co-located here for the offline build) so a server-backed implementation can be
- * swapped in without touching ViewModels (spec §8 replaceable adapters).
+ * Mappers + light domain models. Repository interfaces live in `domain/` and keep
+ * the offline data layer independent from the Compose screens.
  */
 
 data class Place(
@@ -70,8 +69,11 @@ fun fixturePhotoRes(placeId: String, sample: Boolean, current: String?): String?
     if (!sample || current != "gas_destination_persian_garden") return current
     return when (placeId) {
         "pl_garden_tehran" -> "gas_destination_garden_night"
+        "pl_garden_gilan" -> "gas_destination_garden_rain"
+        "pl_garden_mazandaran" -> "gas_destination_garden_mountain"
         "pl_garden_isfahan" -> "gas_destination_garden_autumn"
         "pl_garden_fars" -> "gas_destination_garden_courtyard"
+        "pl_garden_kerman" -> "gas_destination_garden_desert"
         else -> current
     }
 }

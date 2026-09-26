@@ -1,13 +1,19 @@
 package ir.gashtino.app.ui.screens
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
@@ -18,7 +24,9 @@ import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import ir.gashtino.app.R
 import ir.gashtino.app.core.geo.Geo
+import ir.gashtino.app.core.geo.GeoPoint
 import ir.gashtino.app.core.persian.Persian
+import ir.gashtino.app.data.location.LocationProvider
 import ir.gashtino.app.data.local.PlaceDao
 import ir.gashtino.app.data.repo.MissionStep
 import ir.gashtino.app.data.repo.Place
@@ -35,6 +43,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import javax.inject.Inject
 
 /**
@@ -88,44 +99,148 @@ class DestinationViewModel @Inject constructor(
     }
 }
 
+/** Offline turn-free guidance: distance and compass bearing from the current GPS fix. */
+@HiltViewModel
+class OfflineDirectionsViewModel @Inject constructor(
+    private val locations: LocationProvider,
+) : ViewModel() {
+    data class Ui(
+        val open: Boolean = false,
+        val loading: Boolean = false,
+        val distanceMeters: Double? = null,
+        val bearingDegrees: Double? = null,
+        val unavailable: Boolean = false,
+    )
+    private val _ui = MutableStateFlow(Ui())
+    val ui: StateFlow<Ui> = _ui.asStateFlow()
+
+    @SuppressLint("MissingPermission")
+    fun measure(target: GeoPoint) = viewModelScope.launch {
+        _ui.value = Ui(open = true, loading = true)
+        if (!locations.hasLocationPermission) {
+            _ui.value = Ui(open = true, unavailable = true)
+            return@launch
+        }
+        val sample = runCatching { locations.requestFresh() }.getOrNull()
+        if (sample == null) {
+            _ui.value = Ui(open = true, unavailable = true)
+            return@launch
+        }
+        _ui.value = Ui(
+            open = true,
+            distanceMeters = Geo.distanceMeters(sample.point, target),
+            bearingDegrees = bearing(sample.point, target),
+        )
+    }
+
+    fun close() { _ui.value = Ui() }
+
+    private fun bearing(from: GeoPoint, to: GeoPoint): Double {
+        val lat1 = Math.toRadians(from.lat)
+        val lat2 = Math.toRadians(to.lat)
+        val dLng = Math.toRadians(to.lng - from.lng)
+        val y = sin(dLng) * cos(lat2)
+        val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng)
+        return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+    }
+}
+
 @Composable
-fun DestinationScreen(nav: NavHostController, placeId: String, vm: DestinationViewModel = hiltViewModel()) {
+fun DestinationScreen(
+    nav: NavHostController,
+    placeId: String,
+    vm: DestinationViewModel = hiltViewModel(),
+    directionsVm: OfflineDirectionsViewModel = hiltViewModel(),
+) {
     val state by vm.ui.collectAsState()
+    val directions by directionsVm.ui.collectAsState()
     LaunchedEffect(placeId) { vm.load(placeId) }
     val place = state.place
-    Scaffold(topBar = {
-        GashtinoTopBar(place?.nameFa ?: "", onBack = { nav.popBackStack() }, actions = {
-            IconButton(onClick = { vm.toggleSave() }) {
-                Icon(
-                    androidx.compose.ui.res.painterResource(
-                        if (state.saved) R.drawable.ic_gas_bookmark_filled else R.drawable.ic_gas_bookmark,
-                    ),
-                    stringResource(if (state.saved) R.string.saved_dest else R.string.save_dest),
-                )
-            }
-        })
-    }) { p ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { p ->
         if (!state.ready || place == null) { Loader(Modifier.padding(p)); return@Scaffold }
         Column(Modifier.padding(p).verticalScroll(rememberScrollState())) {
-            DestinationHero(place, Modifier.fillMaxWidth().height(240.dp))
+            Box(Modifier.fillMaxWidth().height(286.dp)) {
+                DestinationHero(place, Modifier.fillMaxSize())
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Ink.copy(alpha = 0.82f)),
+                        ),
+                    ),
+                )
+                Surface(
+                    Modifier.align(Alignment.TopStart).padding(12.dp).size(48.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.92f),
+                ) {
+                    IconButton(onClick = { nav.popBackStack() }) {
+                        Icon(
+                            androidx.compose.ui.res.painterResource(R.drawable.ic_gas_chevron_right),
+                            stringResource(R.string.back),
+                            tint = Ink,
+                        )
+                    }
+                }
+                Surface(
+                    Modifier.align(Alignment.TopEnd).padding(12.dp).size(48.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.92f),
+                ) {
+                    IconButton(onClick = { vm.toggleSave() }) {
+                        Icon(
+                            androidx.compose.ui.res.painterResource(
+                                if (state.saved) R.drawable.ic_gas_bookmark_filled else R.drawable.ic_gas_bookmark,
+                            ),
+                            stringResource(if (state.saved) R.string.saved_dest else R.string.save_dest),
+                            tint = if (state.saved) Pomegranate else Ink,
+                        )
+                    }
+                }
+                Column(
+                    Modifier.align(Alignment.BottomEnd).padding(18.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Text(
+                        place.nameFa,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = Color.White,
+                        maxLines = 2,
+                    )
+                    Text(
+                        place.introFa,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 2,
+                    )
+                }
+            }
             Column(Modifier.padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PlaceStatusChip(place.accessStatus)
                     StatusPill(categoryLabel(place.categoryId), Teal)
                     if (place.sample) SampleBadge()
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(place.nameFa, style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(4.dp))
-                Text(place.introFa, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 // Reliable access info — unknown values stay unknown (spec §2).
-                AccessInfoRow(place)
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)),
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(stringResource(R.string.access_notes_title), style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(4.dp))
+                        AccessInfoRow(place)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
 
                 // Check-in zone + stamp progress (only shows real data).
-                Card(Modifier.fillMaxWidth()) {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                ) {
                     Column(Modifier.padding(12.dp)) {
                         Text(stringResource(R.string.stamp_progress), style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(6.dp))
@@ -181,10 +296,34 @@ fun DestinationScreen(nav: NavHostController, placeId: String, vm: DestinationVi
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                SecondaryAction(stringResource(R.string.directions), { }, Modifier.fillMaxWidth())
+                SecondaryAction(stringResource(R.string.directions), { directionsVm.measure(place.point) }, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(28.dp))
             }
         }
+    }
+    if (directions.open) {
+        AlertDialog(
+            onDismissRequest = { directionsVm.close() },
+            title = { Text(stringResource(R.string.offline_directions_title)) },
+            text = {
+                when {
+                    directions.loading -> Text(stringResource(R.string.offline_directions_loading))
+                    directions.unavailable -> Text(stringResource(R.string.offline_directions_unavailable))
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        directions.distanceMeters?.let {
+                            Text(stringResource(R.string.offline_directions_distance, Persian.toPersianDigits(it.toLong())))
+                        }
+                        directions.bearingDegrees?.let {
+                            Text(stringResource(R.string.offline_directions_bearing, Persian.toPersianDigits(it.toLong())))
+                        }
+                        Text(stringResource(R.string.offline_directions_note), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { directionsVm.close() }) { Text(stringResource(R.string.close)) }
+            },
+        )
     }
 }
 

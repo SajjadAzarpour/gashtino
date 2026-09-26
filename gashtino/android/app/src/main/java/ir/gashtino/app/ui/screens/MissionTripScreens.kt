@@ -3,6 +3,7 @@ package ir.gashtino.app.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import ir.gashtino.app.R
+import ir.gashtino.app.core.geo.OfflineRoutePlan
+import ir.gashtino.app.core.geo.OfflineRoutePlanner
 import ir.gashtino.app.core.persian.Persian
 import ir.gashtino.app.core.recommend.RecommendEngine
 import ir.gashtino.app.core.recommend.RecommendRequest
@@ -36,6 +39,7 @@ import ir.gashtino.app.data.local.TripStopEntity
 import ir.gashtino.app.data.repo.Place
 import ir.gashtino.app.data.repo.parseSteps
 import ir.gashtino.app.core.time.persianFormat
+import ir.gashtino.app.core.time.PersianDate
 import ir.gashtino.app.data.repo.toDomain
 import ir.gashtino.app.domain.repo.UserSession
 import ir.gashtino.app.domain.repo.MissionRepository
@@ -50,6 +54,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 /* ============================================================== S23 === */
@@ -205,7 +210,12 @@ fun MissionDetailScreen(nav: NavHostController, missionId: String, vm: MissionDe
                 // Each stop remains useful independently (F03).
                 OutlinedCard(onClick = { stop.place?.let { nav.navigate(Routes.destination(it.id)) } }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        RouteStopRow(i + 1, stop.place?.nameFa ?: stringResource(R.string.place_unavailable), stop.done, onClick = {})
+                        RouteStopRow(
+                            i + 1,
+                            stop.place?.nameFa ?: stringResource(R.string.place_unavailable),
+                            stop.done,
+                            onClick = { stop.place?.let { nav.navigate(Routes.destination(it.id)) } },
+                        )
                         // Narrative unlocks only after approved visit at that stop.
                         if (m.kind == "narrative" && stop.story != null) {
                             if (stop.done) {
@@ -251,6 +261,7 @@ class TripPlannerViewModel @Inject constructor(
     private val session: UserSession,
 ) : ViewModel() {
     data class Ui(
+        val placeOptions: List<Place> = emptyList(),
         val candidates: List<Recommendation> = emptyList(),
         val selected: List<Place> = emptyList(),
         val minutes: Int = 240,
@@ -259,18 +270,24 @@ class TripPlannerViewModel @Inject constructor(
         val startPlace: String = "",
         val endPlace: String = "",
         val transport: String = "car",
+        val startDay: LocalDate? = null,
+        val endDay: LocalDate? = null,
+        val routePlan: OfflineRoutePlan? = null,
     )
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
     fun compute() = viewModelScope.launch {
         val all = places.listOnce()
-        val origin = all.firstOrNull { it.id == _ui.value.startPlace }?.point
+        val current = _ui.value
+        val origin = all.firstOrNull { it.id == current.startPlace }?.point
         val req = RecommendRequest(
-            origin = origin, availableMinutes = _ui.value.minutes, interests = _ui.value.interests,
-            maxDetourKm = _ui.value.detourKm, differentCategoryNudge = "natural",
+            origin = origin, availableMinutes = current.minutes, interests = current.interests,
+            maxDetourKm = current.detourKm, differentCategoryNudge = "natural",
+            transport = current.transport,
         )
-        _ui.value = _ui.value.copy(candidates = RecommendEngine().rank(all, req))
+        val next = _ui.value.copy(placeOptions = all, candidates = RecommendEngine().rank(all, req))
+        _ui.value = next.copy(routePlan = routeFor(next, all))
     }
 
     fun toggleMinutes(v: Int) { _ui.value = _ui.value.copy(minutes = v); compute() }
@@ -280,15 +297,77 @@ class TripPlannerViewModel @Inject constructor(
         _ui.value = _ui.value.copy(interests = cur); compute()
     }
     fun toggleDetour(km: Double) { _ui.value = _ui.value.copy(detourKm = km); compute() }
+    fun setStartPlace(id: String) {
+        _ui.value = _ui.value.copy(startPlace = if (_ui.value.startPlace == id) "" else id)
+        compute()
+    }
+    fun setEndPlace(id: String) {
+        val next = _ui.value.copy(endPlace = if (_ui.value.endPlace == id) "" else id)
+        _ui.value = next.copy(routePlan = routeFor(next))
+    }
+    fun setTransport(id: String) {
+        _ui.value = _ui.value.copy(transport = id)
+        compute()
+    }
+    fun toggleDates(enabled: Boolean) {
+        _ui.value = if (enabled) {
+            _ui.value.copy(startDay = LocalDate.now(), endDay = LocalDate.now().plusDays(1))
+        } else {
+            _ui.value.copy(startDay = null, endDay = null)
+        }
+    }
+    fun shiftStart(days: Long) {
+        val start = _ui.value.startDay ?: return
+        val end = _ui.value.endDay ?: start.plusDays(1)
+        val next = start.plusDays(days)
+        _ui.value = _ui.value.copy(startDay = next, endDay = if (end.isBefore(next)) next else end)
+    }
+    fun shiftEnd(days: Long) {
+        val start = _ui.value.startDay ?: return
+        val end = (_ui.value.endDay ?: start.plusDays(1)).plusDays(days)
+        _ui.value = _ui.value.copy(endDay = if (end.isBefore(start)) start else end)
+    }
     fun toggleSelect(p: Place) {
         val cur = _ui.value.selected.toMutableList()
         if (!cur.removeAll { it.id == p.id }) cur.add(p)
-        _ui.value = _ui.value.copy(selected = cur)
+        val next = _ui.value.copy(selected = cur)
+        _ui.value = next.copy(routePlan = routeFor(next))
+    }
+
+    private fun routeFor(state: Ui, all: List<Place> = state.placeOptions): OfflineRoutePlan? {
+        val byId = all.associateBy { it.id }
+        val ordered = buildList {
+            byId[state.startPlace]?.let(::add)
+            state.selected.forEach { selected ->
+                byId[selected.id]?.let { place -> if (none { it.id == place.id }) add(place) }
+            }
+            byId[state.endPlace]?.let { end -> if (none { it.id == end.id }) add(end) }
+        }
+        return OfflineRoutePlanner.plan(ordered.map { it.point }, state.transport)
     }
 
     fun createTripWithResult(nameFa: String, onDone: (String) -> Unit) = viewModelScope.launch {
-        val t = trips.create(session.userId.value, nameFa, null, null)
-        _ui.value.selected.forEachIndexed { i, p -> trips.addStop(t.id, p.id, i) }
+        val state = _ui.value
+        val start = state.placeOptions.firstOrNull { it.id == state.startPlace }
+        val end = state.placeOptions.firstOrNull { it.id == state.endPlace }
+        val planNote = listOfNotNull(
+            start?.let { "مبدأ: ${it.nameFa}" },
+            end?.let { "مقصد: ${it.nameFa}" },
+            "وسیله: ${state.transport}",
+        ).joinToString("، ")
+        val t = trips.create(
+            userId = session.userId.value,
+            nameFa = nameFa,
+            startDay = state.startDay?.toEpochDay(),
+            endDay = state.endDay?.toEpochDay(),
+            startPlaceId = start?.id,
+            endPlaceId = end?.id,
+            transportMode = state.transport,
+            notesFa = planNote,
+        )
+        val itinerary = state.selected.toMutableList()
+        if (end != null && itinerary.none { it.id == end.id }) itinerary += end
+        itinerary.forEachIndexed { i, p -> trips.addStop(t.id, p.id, i) }
         onDone(t.id)
     }
 }
@@ -306,6 +385,69 @@ fun TripPlannerScreen(nav: NavHostController, vm: TripPlannerViewModel = hiltVie
                     FilterChip(state.minutes == m, onClick = { vm.toggleMinutes(m) },
                         label = { Text(stringResource(R.string.hours_value, Persian.toPersianDigits((m / 60).toLong()))) })
                 }
+            }
+            Text(stringResource(R.string.trip_dates), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+            FilterChip(
+                selected = state.startDay != null,
+                onClick = { vm.toggleDates(state.startDay == null) },
+                label = { Text(stringResource(R.string.trip_dates_enable)) },
+            )
+            val startDay = state.startDay
+            val endDay = state.endDay
+            if (startDay != null && endDay != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.trip_start_date), style = MaterialTheme.typography.bodySmall)
+                    IconButton(onClick = { vm.shiftStart(-1) }) { Icon(painterResource(R.drawable.ic_gas_chevron_left), stringResource(R.string.day_earlier)) }
+                    Fa(persianFormat(PersianDate.of(startDay)), style = MaterialTheme.typography.bodySmall)
+                    IconButton(onClick = { vm.shiftStart(1) }) { Icon(painterResource(R.drawable.ic_gas_chevron_right), stringResource(R.string.day_later)) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.trip_end_date), style = MaterialTheme.typography.bodySmall)
+                    IconButton(onClick = { vm.shiftEnd(-1) }) { Icon(painterResource(R.drawable.ic_gas_chevron_left), stringResource(R.string.day_earlier)) }
+                    Fa(persianFormat(PersianDate.of(endDay)), style = MaterialTheme.typography.bodySmall)
+                    IconButton(onClick = { vm.shiftEnd(1) }) { Icon(painterResource(R.drawable.ic_gas_chevron_right), stringResource(R.string.day_later)) }
+                }
+            }
+            Text(stringResource(R.string.start_point), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(state.placeOptions, key = { it.id }) { place ->
+                    FilterChip(
+                        selected = state.startPlace == place.id,
+                        onClick = { vm.setStartPlace(place.id) },
+                        label = { Text(place.nameFa) },
+                    )
+                }
+            }
+            Text(stringResource(R.string.end_point), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(state.placeOptions, key = { it.id }) { place ->
+                    FilterChip(
+                        selected = state.endPlace == place.id,
+                        onClick = { vm.setEndPlace(place.id) },
+                        label = { Text(place.nameFa) },
+                    )
+                }
+            }
+            Text(stringResource(R.string.transport_mode), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("car" to R.string.transport_car, "bicycle" to R.string.transport_bicycle, "walk" to R.string.transport_walk)
+                    .forEach { (id, label) ->
+                        FilterChip(state.transport == id, onClick = { vm.setTransport(id) }, label = { Text(stringResource(label)) })
+                    }
+            }
+            state.routePlan?.let { plan ->
+                Spacer(Modifier.height(6.dp))
+                Fa(
+                    stringResource(
+                        R.string.offline_route_summary,
+                        Persian.toPersianDigits(plan.legCount.toLong()),
+                        Persian.toPersianDigits((plan.distanceMeters / 1_000.0).toLong()),
+                        Persian.toPersianDigits(plan.durationMinutes.toLong()),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Teal,
+                )
+                Fa(stringResource(R.string.offline_route_note), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             Text(stringResource(R.string.interests), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -381,6 +523,7 @@ class GroupMissionViewModel @Inject constructor(
         val group: GroupEntity? = null,
         val members: List<GroupMembershipEntity> = emptyList(),
         val progress: Map<String, Int> = emptyMap(),
+        val stepCount: Int = 0,
         val joined: Boolean = false,
         val myUserId: String = "",
     )
@@ -391,9 +534,11 @@ class GroupMissionViewModel @Inject constructor(
         val g = missions.groupById(groupId) ?: return@launch
         val uid = session.userId.value
         val members = missions.membersOf(groupId)
+        val stepCount = g.missionId?.let { missions.byId(it)?.let { mission -> parseSteps(mission.steps).size } } ?: 0
         _ui.value = Ui(
             ready = true, group = g, members = members,
             progress = missions.memberProgress(groupId).associate { (m, count) -> m.userId to count },
+            stepCount = stepCount,
             joined = members.any { it.userId == uid && it.leftAt == null },
             myUserId = uid,
         )
@@ -432,11 +577,12 @@ fun GroupMissionScreen(nav: NavHostController, groupId: String, vm: GroupMission
             Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.members), style = MaterialTheme.typography.titleSmall)
             state.members.forEach { m ->
-                val steps = (state.progress[m.userId] ?: 0).coerceAtMost(5)
+                val denominator = state.stepCount.coerceAtLeast(1)
+                val steps = (state.progress[m.userId] ?: 0).coerceAtMost(denominator)
                 val isMe = m.userId == state.myUserId
                 // "من" is a self-label rendered from resources, never stored per-member text.
                 val nameFa = if (isMe) stringResource(R.string.member_self) else m.displayNameFa
-                GroupProgressRow(nameFa, steps / 5f, you = isMe)
+                GroupProgressRow(nameFa, steps / denominator.toFloat(), you = isMe)
             }
             Spacer(Modifier.height(12.dp))
             if (state.group!!.ownerId == state.myUserId) {
@@ -499,6 +645,8 @@ fun TripsScreen(nav: NavHostController, vm: TripsViewModel = hiltViewModel()) {
                             val range = listOfNotNull(
                                 t.startEpochDay?.let { ir.gashtino.app.core.time.PersianDate.of(java.time.LocalDate.ofEpochDay(it)) }
                                     ?.let { persianFormat(it) },
+                                t.endEpochDay?.let { ir.gashtino.app.core.time.PersianDate.of(java.time.LocalDate.ofEpochDay(it)) }
+                                    ?.let { persianFormat(it) },
                             )
                             if (range.isNotEmpty()) Fa(range.joinToString(" — "), style = MaterialTheme.typography.bodySmall, color = Muted)
                         }
@@ -523,6 +671,8 @@ class TripDetailViewModel @Inject constructor(
         val trip: TripEntity? = null,
         val stops: List<StopRow> = emptyList(),
         val memoryCount: Int = 0,
+        val startPlace: Place? = null,
+        val endPlace: Place? = null,
     )
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
@@ -535,19 +685,52 @@ class TripDetailViewModel @Inject constructor(
             val p = places.place(s.placeId) ?: return@mapNotNull null
             StopRow(p, p.id in approved, p.typicalMinutes)
         }
-        _ui.value = Ui(true, t, stops, memories.countFor(uid))
+        _ui.value = Ui(
+            ready = true,
+            trip = t,
+            stops = stops,
+            memoryCount = memories.countFor(uid),
+            startPlace = t.startPlaceId?.let { places.place(it) },
+            endPlace = t.endPlaceId?.let { places.place(it) },
+        )
     }
 
     fun closeTrip(onDone: () -> Unit) = viewModelScope.launch {
         trips.close(_ui.value.trip!!.id)
         onDone()
     }
+
+    fun moveStop(placeId: String, delta: Int) = viewModelScope.launch {
+        val tripId = _ui.value.trip?.id ?: return@launch
+        val stops = trips.stopsOnce(tripId).toMutableList()
+        val index = stops.indexOfFirst { it.placeId == placeId }
+        val target = index + delta
+        if (index < 0 || target !in stops.indices) return@launch
+        val moved = stops.removeAt(index)
+        stops.add(target, moved)
+        trips.replaceStops(tripId, stops.map { it.placeId })
+        load(tripId)
+    }
+
+    fun removeStop(placeId: String) = viewModelScope.launch {
+        val tripId = _ui.value.trip?.id ?: return@launch
+        trips.removeStop(tripId, placeId)
+        load(tripId)
+    }
+
+    fun saveNotes(notesFa: String) = viewModelScope.launch {
+        val trip = _ui.value.trip ?: return@launch
+        val clean = notesFa.trim()
+        trips.updateNotes(trip.id, clean)
+        _ui.value = _ui.value.copy(trip = trip.copy(notesFa = clean))
+    }
 }
 
 @Composable
 fun TripDetailScreen(nav: NavHostController, tripId: String, vm: TripDetailViewModel = hiltViewModel()) {
     val state by vm.ui.collectAsState()
-    var closed by remember { mutableStateOf(false) }
+    var notesOpen by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf("") }
     LaunchedEffect(tripId) { vm.load(tripId) }
     Scaffold(topBar = { GashtinoTopBar(state.trip?.nameFa ?: "", onBack = { nav.popBackStack() }) }) { p ->
         if (!state.ready) { Loader(Modifier.padding(p)); return@Scaffold }
@@ -555,13 +738,45 @@ fun TripDetailScreen(nav: NavHostController, tripId: String, vm: TripDetailViewM
             if (state.trip!!.closedAt != null) {
                 Text(stringResource(R.string.trip_closed), style = MaterialTheme.typography.titleSmall, color = Success)
             }
+            val dates = listOfNotNull(
+                state.trip!!.startEpochDay?.let { persianFormat(PersianDate.of(LocalDate.ofEpochDay(it))) },
+                state.trip!!.endEpochDay?.let { persianFormat(PersianDate.of(LocalDate.ofEpochDay(it))) },
+            )
+            if (dates.isNotEmpty()) Fa(dates.joinToString(" — "), style = MaterialTheme.typography.bodySmall, color = Muted)
+            val routePlaces = listOfNotNull(state.startPlace?.nameFa, state.endPlace?.nameFa)
+            if (routePlaces.isNotEmpty()) {
+                val transportLabel = stringResource(
+                    when (state.trip!!.transportMode) {
+                        "walk" -> R.string.transport_walk
+                        "bicycle" -> R.string.transport_bicycle
+                        else -> R.string.transport_car
+                    },
+                )
+                Fa(
+                    stringResource(R.string.trip_route_info, routePlaces.joinToString(" ← "), transportLabel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                )
+            }
             // Editing the itinerary never changes verified evidence (§S26).
             Text(stringResource(R.string.stops_order_hint), style = MaterialTheme.typography.bodySmall, color = Muted)
             Spacer(Modifier.height(12.dp))
             state.stops.forEachIndexed { i, row ->
                 OutlinedCard(onClick = { nav.navigate(Routes.destination(row.place.id)) }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Column(Modifier.padding(10.dp)) {
-                        RouteStopRow(i + 1, row.place.nameFa, row.approved, onClick = {})
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RouteStopRow(i + 1, row.place.nameFa, row.approved, onClick = { nav.navigate(Routes.destination(row.place.id)) }, modifier = Modifier.weight(1f))
+                            if (state.trip!!.closedAt == null) {
+                                Column {
+                                    IconButton(enabled = i > 0, onClick = { vm.moveStop(row.place.id, -1) }) {
+                                        Icon(painterResource(R.drawable.ic_gas_chevron_up), stringResource(R.string.move_stop_up))
+                                    }
+                                    IconButton(enabled = i < state.stops.lastIndex, onClick = { vm.moveStop(row.place.id, 1) }) {
+                                        Icon(painterResource(R.drawable.ic_gas_chevron_down), stringResource(R.string.move_stop_down))
+                                    }
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (row.approved) StatusPill(stringResource(R.string.stage_approved), Success)
                             row.plannedMin?.let {
@@ -569,11 +784,17 @@ fun TripDetailScreen(nav: NavHostController, tripId: String, vm: TripDetailViewM
                                     style = MaterialTheme.typography.bodySmall, color = Muted)
                             }
                         }
+                        if (state.trip!!.closedAt == null) {
+                            TextButton(onClick = { vm.removeStop(row.place.id) }) { Text(stringResource(R.string.remove_stop)) }
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
-            SecondaryAction(stringResource(R.string.notes_label), { }, Modifier.fillMaxWidth())
+            SecondaryAction(stringResource(R.string.notes_label), {
+                notes = state.trip!!.notesFa
+                notesOpen = true
+            }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
             if (state.trip!!.closedAt == null) {
                 PrimaryAction(stringResource(R.string.close_trip), {
@@ -586,5 +807,24 @@ fun TripDetailScreen(nav: NavHostController, tripId: String, vm: TripDetailViewM
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (notesOpen) {
+        AlertDialog(
+            onDismissRequest = { notesOpen = false },
+            title = { Text(stringResource(R.string.notes_label)) },
+            text = {
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 4,
+                    label = { Text(stringResource(R.string.note_hint)) },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.saveNotes(notes); notesOpen = false }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { notesOpen = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

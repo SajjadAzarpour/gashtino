@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<full-backup-content>
-    <!-- Private travel evidence is excluded from cloud backups by default. -->
-    <include domain="database" path="gashtino.db" />
-    <include domain="sharedpref" path="." />
-    <include domain="file" path="." />
-    <exclude domain="file" path="photos" />
-    <exclude domain="file" path="voices" />
-</full-backup-content>

@@ -1,6 +1,5 @@
 package ir.gashtino.app.domain.repo
 
-import ir.gashtino.app.core.persian.Persian
 import ir.gashtino.app.data.local.AuditDao
 import ir.gashtino.app.data.local.AuditEventEntity
 import ir.gashtino.app.data.local.GeographyDao
@@ -25,77 +24,53 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Phone OTP with the strictly development-only local adapter (spec §4).
- *
- * The adapter NEVER claims to have sent an SMS. It accepts any 4-digit code and shows
- * the dev-only Persian notice (S03). Session rotation + throttle counters mirror the
- * future remote contract; production requires a replaceable `SmsProvider` adapter
- * (docs/BLOCKERS.md). Guest identity is a stable local UUID so guest favorites/drafts
- * carry over into the account on first sign-in (same row-key migration).
- */
+/** Local-only identity and profile storage. No phone number, OTP, or network account is used. */
 @Singleton
 class AuthRepository @Inject constructor(
     private val settings: SettingsDao,
-    private val audit: AuditDao,
 ) {
-    private var otpIssuedAt: Long? = null
-    private var otpAttempts: Int = 0
-
     suspend fun currentUserId(): String? = settings.get(KEY_USER)?.takeIf { it.isNotBlank() }
 
+    suspend fun displayName(): String = settings.get(KEY_DISPLAY_NAME).orEmpty()
+
     suspend fun ensureLocalUser(): String {
-        currentUserId()?.let { return it }
+        currentUserId()?.let { id ->
+            if (!id.startsWith("user_local_")) return id
+            // Migrate the legacy v0 guest marker into the dedicated guest key.
+            settings.put(SettingsEntity(KEY_GUEST, id))
+            settings.put(SettingsEntity(KEY_USER, ""))
+            return id
+        }
+        settings.get(KEY_GUEST)?.takeIf { it.isNotBlank() }?.let { return it }
         val id = "user_local_" + UUID.randomUUID().toString().take(8)
-        settings.put(SettingsEntity(KEY_USER, id))
+        settings.put(SettingsEntity(KEY_GUEST, id))
         return id
     }
 
-    /** Guest→user upgrade preserves saved places/drafts by remapping the guest ID. */
+    /** The stable local identity keeps saved places and drafts on this device. */
     suspend fun guestId(): String? = settings.get(KEY_GUEST)?.takeIf { it.isNotBlank() }
+        ?: settings.get(KEY_USER)?.takeIf { it.startsWith("user_local_") }
 
-    suspend fun requestOtp(phoneRaw: String): OtpOutcome {
-        val phone = Persian.normalizePhone(phoneRaw)
-        if (!phone.matches(Regex("\\+989\\d{9}"))) return OtpOutcome.INVALID_NUMBER
-        val now = System.currentTimeMillis()
-        val issued = otpIssuedAt
-        if (issued != null && now - issued < 30_000 && otpAttempts >= 3) return OtpOutcome.RATE_LIMITED
-        otpIssuedAt = now
-        otpAttempts = 0
-        settings.put(SettingsEntity(KEY_PENDING_PHONE, phone))
-        // No SMS is sent: dev adapter only. A real provider would be called here.
-        audit.append(AuditEventEntity(0, now, "auth", "otp_request", phone, "simulated"))
-        return OtpOutcome.SENT_DEV
-    }
-
-    suspend fun verifyOtp(code: String): Boolean {
-        val phone = settings.get(KEY_PENDING_PHONE) ?: return false
-        if (!code.matches(Regex("\\d{4}"))) { otpAttempts++; return false }
-        otpIssuedAt?.let { if (System.currentTimeMillis() - it > 5 * 60_000) return false }
-        otpIssuedAt = null
-        settings.put(SettingsEntity(KEY_PENDING_PHONE, ""))
-        val existing = currentUserId()
-        if (existing == null) {
-            // Sign up under the phone-derived id; preserve the guest's content keys.
-            settings.put(SettingsEntity(KEY_USER, "user_" + phone.replace(Regex("[^0-9+]"), "")))
-        }
-        return true
+    /** Starts a named local profile without contacting any service. */
+    suspend fun continueOffline(displayNameRaw: String): String {
+        val id = ensureLocalUser()
+        val name = displayNameRaw.trim().take(40)
+        if (name.isNotBlank()) settings.put(SettingsEntity(KEY_DISPLAY_NAME, name))
+        return id
     }
 
     suspend fun logout() {
         settings.put(SettingsEntity(KEY_USER, ""))
     }
 
-    enum class OtpOutcome { SENT_DEV, RATE_LIMITED, INVALID_NUMBER }
-
     companion object {
         const val KEY_USER = "auth.user"
         const val KEY_GUEST = "auth.guest"
-        const val KEY_PENDING_PHONE = "auth.pending_phone"
+        const val KEY_DISPLAY_NAME = "profile.display_name"
     }
 }
 
-/** Persisted app-level preference bag (starting city, wifi-only, reduced motion, theme). */
+/** Persisted app-level preference bag (starting city, reduced motion, theme). */
 @Singleton
 class SettingsRepository @Inject constructor(private val settings: SettingsDao) {
     suspend fun put(key: String, value: String) = settings.put(SettingsEntity(key, value))
@@ -108,15 +83,37 @@ class TripRepository @Inject constructor(private val dao: TripDao) {
     fun flow(userId: String) = dao.forUserFlow(userId)
     suspend fun flowOnce(userId: String) = dao.forUser(userId)
     fun stops(tripId: String) = dao.stopsFlow(tripId)
-    suspend fun create(userId: String, nameFa: String, startDay: Long?, endDay: Long?): TripEntity {
-        val t = TripEntity(UUID.randomUUID().toString(), userId, nameFa, startDay, endDay)
+    suspend fun create(
+        userId: String,
+        nameFa: String,
+        startDay: Long?,
+        endDay: Long?,
+        startPlaceId: String? = null,
+        endPlaceId: String? = null,
+        transportMode: String = "car",
+        notesFa: String = "",
+    ): TripEntity {
+        val t = TripEntity(
+            id = UUID.randomUUID().toString(),
+            userId = userId,
+            nameFa = nameFa,
+            startEpochDay = startDay,
+            endEpochDay = endDay,
+            startPlaceId = startPlaceId,
+            endPlaceId = endPlaceId,
+            transportMode = transportMode,
+            notesFa = notesFa,
+        )
         dao.upsert(t)
         return t
     }
     suspend fun addStop(tripId: String, placeId: String, order: Int) =
         dao.upsertStop(TripStopEntity(tripId, placeId, order))
     suspend fun removeStop(tripId: String, placeId: String) = dao.removeStop(tripId, placeId)
+    suspend fun replaceStops(tripId: String, placeIds: List<String>) =
+        dao.replaceStops(tripId, placeIds.mapIndexed { index, placeId -> TripStopEntity(tripId, placeId, index) })
     suspend fun close(tripId: String) = dao.byId(tripId)?.let { dao.upsert(it.copy(closedAt = System.currentTimeMillis())) }
+    suspend fun updateNotes(tripId: String, notesFa: String) = dao.byId(tripId)?.let { dao.upsert(it.copy(notesFa = notesFa)) }
     suspend fun byId(id: String) = dao.byId(id)
     suspend fun stopsOnce(tripId: String) = dao.stops(tripId)
 }
@@ -164,19 +161,36 @@ class MissionRepository @Inject constructor(
      * Independent per-member progress for group completion: only each member's own
      * approved visits count; one member's evidence never verifies another's (rule 7).
      */
-    suspend fun memberProgress(groupId: String): List<Pair<GroupMembershipEntity, Int>> =
-        members(groupId).filter { it.leftAt == null }.map { m -> m to visits.approved(m.userId).size }
+    suspend fun memberProgress(groupId: String): List<Pair<GroupMembershipEntity, Int>> {
+        val activeMembers = members(groupId).filter { it.leftAt == null }
+        val mission = groups.byId(groupId)?.missionId?.let { dao.byId(it) }
+        return activeMembers.map { member ->
+            val progress = mission?.let { stepProgress(member.userId, it) }
+                ?: visits.approved(member.userId).size
+            member to progress
+        }
+    }
 
     /**
      * Shared-stop badge: independent approved captures within a 2h window and both
      * consented. Implemented for the local two-fixture path (self-consent always true).
      */
     suspend fun sharedStops(groupId: String, placeId: String, windowMs: Long = 2 * 3_600_000): Int {
+        val consented = members(groupId)
+            .filter { it.leftAt == null && it.consentedToSharing }
+            .map { it.userId }
+            .toSet()
+        if (consented.size < 2) return 0
         val approved = visits.approvedAllForPlace(placeId)
-        var count = 0
-        val consented = members(groupId).filter { it.consentedToSharing }.map { it.userId }.toSet()
-        for (u in consented) if (approved.any { it.userId == u && it.decision == "approved" }) count++
-        return count
+            .filter { it.userId in consented && it.receiptAt != null }
+        return consented.count { userId ->
+            approved.any { own ->
+                own.userId == userId && approved.any { other ->
+                    other.userId != userId &&
+                        kotlin.math.abs(other.receiptAt!! - own.receiptAt!!) <= windowMs
+                }
+            }
+        }
     }
 
     /** Progress of a user against a mission's steps. */
@@ -204,20 +218,18 @@ class RewardRepository @Inject constructor(
     suspend fun issueForUser(userId: String): EntitlementEntity? {
         val now = System.currentTimeMillis()
         val c = dao.activeCampaigns(now).firstOrNull { it.quota > it.used } ?: return null
-        if (dao.forUser(userId).any { it.campaignId == c.id }) return null // per-user limit 1
-        dao.reserveQuota(c.id)
         val e = EntitlementEntity(UUID.randomUUID().toString(), userId, c.id,
             randomCode(), now, c.endEpochMs)
-        dao.upsertEntitlement(e)
-        return e
+        return if (dao.reserveAndIssue(c.id, userId, c.perUserLimit, e)) e else null
     }
 
     /** Atomic transactional redemption; a second scan of the same code cannot redeem. */
     suspend fun redeem(code: String): RedemptionResult {
         val e = dao.byCode(code.uppercase()) ?: return RedemptionResult.NOT_FOUND
         if (e.redeemedAt != null) return RedemptionResult.ALREADY_USED
-        if (e.expiresAt < System.currentTimeMillis()) return RedemptionResult.EXPIRED
-        return if (dao.redeem(e.id, System.currentTimeMillis()) == 1) {
+        val now = System.currentTimeMillis()
+        if (e.expiresAt < now) return RedemptionResult.EXPIRED
+        return if (dao.redeem(e.id, now) == 1) {
             audit.append(AuditEventEntity(0, System.currentTimeMillis(), "partner_staff", "redemption", e.id, "{}"))
             RedemptionResult.OK
         } else RedemptionResult.ALREADY_USED

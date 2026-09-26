@@ -48,6 +48,7 @@ import ir.gashtino.app.data.repo.Place
 import ir.gashtino.app.domain.repo.UserSession
 import ir.gashtino.app.domain.repo.PassportRepository
 import ir.gashtino.app.domain.repo.PlaceRepository
+import ir.gashtino.app.domain.repo.SettingsRepository
 import ir.gashtino.app.ui.AppViewModel
 import ir.gashtino.app.ui.badgeResFor
 import ir.gashtino.app.ui.components.*
@@ -134,6 +135,12 @@ fun PassportScreen(nav: NavHostController, vm: PassportViewModel = hiltViewModel
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.passport_title)) }) { p ->
         if (!state.ready) { Loader(Modifier.padding(p)); return@Scaffold }
         Column(Modifier.padding(p).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            ScenicHeader(
+                imageRes = R.drawable.gas_passport_header,
+                title = stringResource(R.string.passport_title),
+                subtitle = stringResource(R.string.app_tagline),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
             // Collectible-but-scannable: compact header then sections.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -475,6 +482,7 @@ class DestCardViewModel @Inject constructor(
     private val memories: MemoryDao,
     private val passport: PassportRepository,
     private val session: UserSession,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     data class Ui(
         val ready: Boolean = false,
@@ -487,6 +495,7 @@ class DestCardViewModel @Inject constructor(
         val selectedMemory: String? = null,
         val selectedMemoryIsPhoto: Boolean = false,
         val nextUnlockEpisodes: Int? = null,
+        val pinned: Boolean = false,
     )
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
@@ -509,7 +518,15 @@ class DestCardViewModel @Inject constructor(
             selectedMemory = mem?.text ?: mem?.filePath?.let { "" },
             selectedMemoryIsPhoto = mem?.filePath != null && mem.text == null,
             nextUnlockEpisodes = ir.gashtino.app.core.award.RepeatTiers.TIERS.map { it.episodes }.firstOrNull { it > eps },
+            pinned = settings.get(SettingsViewModel.KEY_PINNED_PLACE) == placeId,
         )
+    }
+
+    fun togglePinned() = viewModelScope.launch {
+        val placeId = _ui.value.place?.id ?: return@launch
+        val pinned = _ui.value.pinned
+        settings.put(SettingsViewModel.KEY_PINNED_PLACE, if (pinned) "" else placeId)
+        _ui.value = _ui.value.copy(pinned = !pinned)
     }
 }
 
@@ -584,8 +601,12 @@ fun DestinationCardScreen(nav: NavHostController, placeId: String, vm: DestCardV
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryAction(stringResource(R.string.pin_to_profile), { }, modifier = Modifier.weight(1f))
-                SecondaryAction(stringResource(R.string.export_safe), { }, modifier = Modifier.weight(1f))
+                SecondaryAction(
+                    stringResource(if (state.pinned) R.string.unpin_from_profile else R.string.pin_to_profile),
+                    { vm.togglePinned() },
+                    modifier = Modifier.weight(1f),
+                )
+                SecondaryAction(stringResource(R.string.export_safe), { nav.navigate(Routes.postcard(placeId)) }, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.export_privacy_note), style = MaterialTheme.typography.bodySmall, color = Muted)
@@ -644,6 +665,41 @@ fun AchievementsScreen(nav: NavHostController, vm: AchievementsViewModel = hiltV
     LaunchedEffect(Unit) { vm.load() }
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.achievements_title), onBack = { nav.popBackStack() }) }) { p ->
         Column(Modifier.padding(p)) {
+            Box(
+                Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(148.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Image(
+                    painterResource(R.drawable.ornament_topographic),
+                    null,
+                    Modifier.fillMaxSize(),
+                    alpha = 0.18f,
+                )
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.achievements_title),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = Ink,
+                        )
+                        Text(
+                            stringResource(R.string.app_tagline),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TealDark,
+                        )
+                    }
+                    Image(
+                        painterResource(R.drawable.gashtino_mark),
+                        null,
+                        Modifier.size(68.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             LazyRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val filters = listOf("all" to R.string.filter_all, "DISCOVERY" to R.string.dim_discovery,
                     "RETURN" to R.string.dim_return, "MEMORY" to R.string.dim_memory,

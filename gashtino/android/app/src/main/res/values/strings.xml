@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">گشتینو</string>
     <string name="app_tagline">هر سفر، یک نشان</string>
+    <string name="brand_descriptor">ایران، قصهٔ سفرهای تو</string>
 
     <!-- Bottom navigation (S04) -->
     <string name="nav_home">خانه</string>
@@ -21,18 +22,12 @@
     <string name="onb_skip">رد کردن</string>
     <string name="onb_next">بعدی</string>
 
-    <!-- S03 sign in -->
-    <string name="sign_in_title">ورود به گشتینو</string>
-    <string name="sign_in_body">برای ثبت بازدیدهای تأییدشده و همگام‌سازی پاسپورت، شمارهٔ موبایلت را وارد کن.</string>
-    <string name="phone_label">شمارهٔ موبایل</string>
-    <string name="get_code">دریافت کد</string>
-    <string name="stay_guest">فعلاً مهمان می‌مونم</string>
-    <string name="otp_title">کد تأیید را وارد کن</string>
-    <string name="otp_sent_to">کد به %1$s ارسال شد</string>
-    <string name="otp_resend">ارسال دوباره (%1$s)</string>
-    <string name="otp_invalid">کد درست نیست. دوباره امتحان کن.</string>
-    <string name="otp_rate_limited">چند بار پشت سر هم کد گرفتی؛ کمی صبر کن.</string>
-    <string name="dev_otp_note">این نسخهٔ توسعه است و کد پیامک نمی‌شود. هر کد ۴ رقمی می‌پذیرد.</string>
+    <!-- S03 local profile -->
+    <string name="sign_in_title">پروفایل محلی</string>
+    <string name="sign_in_body">نامی برای پروفایلت انتخاب کن؛ اطلاعات و پیشرفت فقط روی همین دستگاه ذخیره می‌شود.</string>
+    <string name="display_name_label">نام نمایشی (اختیاری)</string>
+    <string name="continue_offline">ادامهٔ آفلاین</string>
+    <string name="stay_guest">ادامه بدون نام</string>
 
     <!-- Common -->
     <string name="back">بازگشت</string>
@@ -49,12 +44,15 @@
     <!-- S04 home -->
     <string name="home_greeting">آماده‌ای راه بیفتی؟</string>
     <string name="home_nearby">نزدیک تو</string>
+    <string name="home_featured_nearby">پیشنهاد نزدیک شما</string>
+    <string name="home_feature_cta">دیدن مقصد</string>
     <string name="home_no_location">موقعیت نداری؛ بر اساس «%1$s» پیشنهاد می‌دهیم.</string>
     <string name="home_choose_city">انتخاب شهر</string>
     <string name="home_mission_next">مأموریت بعدی</string>
     <string name="home_pending">بازدیدهای در انتظار ارسال</string>
     <string name="home_latest_stamp">تازه‌ترین نشان</string>
     <string name="home_saved">ذخیره‌شده‌ها</string>
+    <string name="home_saved_view_all">همه را ببین</string>
     <string name="home_season_goal">هدف فصلی</string>
     <string name="home_empty">هنوز چیزی اینجا نیست. از «کشف» شروع کن.</string>
     <string name="explore_xp">%1$s امتیاز کشف</string>
@@ -93,6 +91,12 @@
     <string name="check_in_closed">این مکان بسته است؛ فعلاً امکان ثبت بازدید نیست.</string>
     <string name="check_in_restricted">عکاسی در این مکان محدود است. قبل از ثبت بازدید راهنما را بخوان.</string>
     <string name="directions">مسیر</string>
+    <string name="offline_directions_title">راهنمای محلی</string>
+    <string name="offline_directions_loading">در حال گرفتن موقعیت فعلی…</string>
+    <string name="offline_directions_unavailable">موقعیت فعلی در دسترس نیست. دسترسی مکان و روشن بودن GPS را بررسی کن.</string>
+    <string name="offline_directions_distance">فاصلهٔ مستقیم: %1$s متر</string>
+    <string name="offline_directions_bearing">جهت تقریبی: %1$s درجه از شمال</string>
+    <string name="offline_directions_note">این راهنما کاملاً آفلاین است و مسیر خیابانی یا زمان رانندگی محاسبه نمی‌کند.</string>
     <string name="distance_straight">%1$s کیلومتر (فاصلهٔ مستقیم)</string>
     <string name="photo_rights">منبع تصویر: %1$s</string>
     <string name="archived_notice">این مکان بایگانی یا ادغام شده، اما نشان‌های تو حفظ می‌شوند.</string>
@@ -116,21 +120,21 @@
     <string name="outside_zone">خارج منطقهٔ ثبت</string>
     <string name="accuracy_poor">دقت موقعیت کم است. کمی صبر کن یا به نشانهٔ اصلی نزدیک‌تر شو.</string>
     <string name="open_camera">باز کردن دوربین</string>
-    <string name="offline_ok">آفلاین؟ مشکلی نیست؛ بازدید ذخیره و بعداً ارسال می‌شود.</string>
+    <string name="offline_ok">همهٔ مراحل ثبت و تأیید روی همین دستگاه انجام می‌شود.</string>
     <string name="camera_hint">نشانه اصلی مکان رو داخل کادر قرار بده</string>
     <string name="photo_good">عکس خوبه؟</string>
     <string name="retake">دوباره بگیر</string>
     <string name="add_note">یادداشت اضافه کن</string>
     <string name="record_voice">خاطره صوتی ضبط کن</string>
-    <string name="privacy_summary">این عکس و موقعیت فقط پیش تو می‌ماند و فقط برای بررسی ارسال می‌شود.</string>
-    <string name="upload_screen">بازدیدهای در انتظار</string>
+    <string name="privacy_summary">این عکس و موقعیت فقط پیش تو می‌ماند و برای پردازش محلی استفاده می‌شود.</string>
+    <string name="upload_screen">بازدیدهای در انتظار پردازش</string>
     <string name="stage_saved">ذخیره شد</string>
-    <string name="stage_uploading">در حال ارسال</string>
+    <string name="stage_uploading">در حال پردازش محلی</string>
     <string name="stage_pending_review">در انتظار بررسی</string>
     <string name="stage_approved">تأیید شد</string>
     <string name="stage_needs_review">نیاز به بررسی دوباره</string>
     <string name="stage_rejected">رد شد</string>
-    <string name="retry_upload">ارسال دوباره</string>
+    <string name="retry_upload">پردازش دوباره</string>
     <string name="pause">توقف</string>
     <string name="resume">ادامه</string>
     <string name="pending_count">%1$s مورد در انتظار</string>
@@ -174,6 +178,7 @@
     <string name="next_unlock">قدم بعدی</string>
     <string name="tier_history">تاریخچهٔ سفرها</string>
     <string name="pin_to_profile">سنجاق به پروفایل</string>
+    <string name="unpin_from_profile">برداشتن سنجاق</string>
     <string name="export_safe">خروجی حریم‌دار</string>
     <string name="province_page_progress">پیشرفت مجموعهٔ این استان</string>
     <string name="county_progress">پیشرفت شهرستان‌ها</string>
@@ -191,11 +196,26 @@
     <string name="trip_planner">برنامه سفر</string>
     <string name="start_point">مبدأ</string>
     <string name="end_point">مقصد (اختیاری)</string>
+    <string name="transport_mode">شیوهٔ جابه‌جایی</string>
+    <string name="transport_car">خودرو</string>
+    <string name="transport_bicycle">دوچرخه</string>
+    <string name="transport_walk">پیاده</string>
     <string name="available_time">زمان در دسترس</string>
+    <string name="trip_dates">تاریخ سفر</string>
+    <string name="trip_dates_enable">ثبت تاریخ برای این سفر</string>
+    <string name="trip_start_date">شروع</string>
+    <string name="trip_end_date">پایان</string>
+    <string name="day_earlier">روز قبل</string>
+    <string name="day_later">روز بعد</string>
+    <string name="move_stop_up">جابجایی به بالا</string>
+    <string name="move_stop_down">جابجایی به پایین</string>
+    <string name="remove_stop">حذف ایستگاه از این سفر</string>
     <string name="interests">علاقه‌مندی‌ها</string>
     <string name="max_detour">حداکثر انحراف از مسیر</string>
     <string name="create_trip">ساخت سفر</string>
-    <string name="routing_unavailable">مسیریابی در دسترس نیست؛ زمان‌ها فقط خط مستقیم‌اند.</string>
+    <string name="routing_unavailable">مسیریابی پیچ‌به‌پیچ آنلاین نیست؛ برآورد مسیر فقط محلی و تقریبی است.</string>
+    <string name="offline_route_summary">برآورد آفلاین: %1$s مرحله، %2$s کیلومتر، حدود %3$s دقیقه</string>
+    <string name="offline_route_note">این برآورد از فاصلهٔ مستقیم و شیوهٔ جابه‌جایی ساخته می‌شود و دستور پیچ‌به‌پیچ نیست.</string>
     <string name="hours_unknown">ساعات بازدید نامعلوم است.</string>
     <string name="group_mission">سفر گروهی</string>
     <string name="group_completion_rule">قانون تکمیل</string>
@@ -218,6 +238,12 @@
 
     <!-- S27-S31 memories -->
     <string name="memories_title">خاطرات من</string>
+    <string name="memory_detail_title">جزئیات خاطره</string>
+    <string name="memory_file_saved">فایل خاطره روی همین دستگاه ذخیره شده است.</string>
+    <string name="memory_no_content">محتوای قابل نمایش برای این خاطره پیدا نشد.</string>
+    <string name="play_memory">پخش خاطرهٔ صوتی</string>
+    <string name="pause_memory">توقف پخش</string>
+    <string name="audio_unavailable">فایل صوتی روی دستگاه قابل پخش نیست.</string>
     <string name="memory_delete_confirm">این خاطره حذف شود؟ این کار برگشت‌پذیر نیست.</string>
     <string name="f_photo">عکس</string>
     <string name="f_voice">صوت</string>
@@ -251,7 +277,7 @@
     <string name="tab_used">استفاده‌شده</string>
     <string name="tab_expired">منقضی</string>
     <string name="reveal_code">نمایش کد یک‌بارمصرف</string>
-    <string name="redeem_hint">این کد فقط یک بار و به‌صورت آنلاین در محل کسب‌وکار تأیید می‌شود.</string>
+    <string name="redeem_hint">این کد فقط یک بار و روی همین دستگاه ثبت می‌شود.</string>
     <string name="sample_offer">پیشنهاد نمونه</string>
     <string name="visitor_update">یه سؤال کوتاه</string>
     <string name="answer_yes">بله</string>
@@ -259,23 +285,47 @@
     <string name="answer_unknown">مطمئن نیستم</string>
     <string name="update_thanks">ممنون! گزارش تو پس از بررسی و با درج تاریخ، به دیگران نشان داده می‌شود.</string>
     <string name="suggest_title">پیشنهاد مکان تازه</string>
+    <string name="local_review_title">صف بررسی محلی</string>
+    <string name="local_review_note">این فهرست فقط روی همین دستگاه است؛ تصمیم‌ها وضعیت داخلی را تغییر می‌دهند و چیزی را منتشر یا ارسال نمی‌کنند.</string>
+    <string name="local_review_empty">موردی برای بررسی نمانده است.</string>
+    <string name="local_review_failed">صف بررسی باز نشد.</string>
+    <string name="local_review_confirm_title">ثبت تصمیم محلی</string>
+    <string name="local_review_accept_confirm">این مورد در همین دستگاه تأیید شود؟ تأیید به‌تنهایی مکان را به فهرست رسمی اضافه نمی‌کند.</string>
+    <string name="local_review_reject_confirm">این مورد در همین دستگاه رد شود؟</string>
+    <string name="local_review_confirm_action">ثبت تصمیم</string>
+    <string name="local_review_accept">تأیید محلی</string>
+    <string name="local_review_reject">رد محلی</string>
+    <string name="review_place_suggestion">پیشنهاد مکان</string>
+    <string name="review_visitor_update">گزارش بازدیدکننده</string>
+    <string name="review_category">دسته‌بندی: %1$s</string>
+    <string name="review_province">استان: %1$s</string>
+    <string name="review_county">شهرستان: %1$s</string>
+    <string name="review_question">پرسش: %1$s</string>
+    <string name="review_answer">پاسخ: %1$s</string>
+    <string name="review_submitted_on">ثبت‌شده در %1$s</string>
     <string name="place_name">نام مکان</string>
     <string name="place_category">دسته‌بندی</string>
     <string name="optional">اختیاری</string>
     <string name="submit">ارسال</string>
-    <string name="suggested_pending">پیشنهادت ثبت شد و در صف بررسی است. نشان فقط پس از تأیید مکان و بازدید داده می‌شود.</string>
+    <string name="suggested_pending">پیشنهادت روی همین دستگاه ثبت و برای بررسی دستی علامت‌گذاری شد. نشان فقط پس از تأیید مکان و بازدید داده می‌شود.</string>
     <string name="possible_duplicate">مکان مشابه پیدا شد. مطمئنی تازه است؟</string>
 
     <!-- S35-S36 profile/settings -->
     <string name="profile_title">پروفایل من</string>
     <string name="pinned_place">مکان سنجاق‌شده</string>
-    <string name="downloads">دانلودهای آفلاین</string>
-    <string name="notifications">تنبیهات</string>
+    <string name="pinned_none">هنوز مکانی به پروفایل سنجاق نشده است.</string>
+    <string name="downloads">محتوای روی دستگاه</string>
+    <string name="notifications">یادآوری‌های دستگاه</string>
+    <string name="local_reminder_title">یادآوری گشتینو</string>
+    <string name="local_reminder_pending">%1$d بازدید هنوز روی همین دستگاه بررسی نشده است.</string>
+    <string name="notif_permission_hint">برای نمایش یادآوری، مجوز اعلان دستگاه را فعال کن.</string>
     <string name="privacy">حریم خصوصی</string>
     <string name="help">راهنما</string>
+    <string name="help_offline_body">گشتینو کاملاً آفلاین است؛ اطلاعات فقط روی همین دستگاه ذخیره می‌شود و هیچ داده‌ای به سرویس بیرونی فرستاده نمی‌شود.</string>
     <string name="settings_title">تنظیمات و حریم خصوصی</string>
     <string name="share_defaults">پیش‌فرض‌های اشتراک</string>
-    <string name="offline_sync">همگام‌سازی آفلاین</string>
+    <string name="local_processing">پردازش محلی</string>
+    <string name="local_processing_note">محتوا، عکس‌ها و نتیجهٔ بازدیدها فقط روی همین دستگاه نگه‌داری می‌شوند.</string>
     <string name="permissions">دسترسی‌ها</string>
     <string name="accessibility">دسترس‌پذیری</string>
     <string name="data_export">خروجی گرفتن از داده‌ها</string>
@@ -284,11 +334,10 @@
     <string name="delete_account">حذف حساب</string>
     <string name="delete_body">با حذف حساب، بازدیدها، نشان‌ها و همهٔ خاطرات خصوصی پاک می‌شوند. این کار برگشت‌پذیر نیست. برای ادامه دوباره وارد شو.</string>
     <string name="delete_confirm">حذف همیشگی</string>
-    <string name="delete_started">درخواست حذف ثبت شد. پاک‌سازی معمولاً تا چند ساعت طول می‌کشد و وضعیتش اینجا نشان می‌دهیم.</string>
+    <string name="delete_started">درخواست حذف ثبت شد؛ پاک‌سازی محلی در حال انجام است.</string>
     <string name="delete_progress">وضعیت حذف: %1$s</string>
     <string name="delete_started_short">در حال پاک‌سازی محلی</string>
-    <string name="delete_done_local">اطلاعات شما روی این دستگاه پاک شد. با سروری در آینده هماهنگ می‌شود.</string>
-    <string name="wi_fi_only">ارسال فقط با وای‌فای</string>
+    <string name="delete_done_local">همهٔ اطلاعات محلی این دستگاه پاک شد.</string>
     <string name="reduced_motion">کاهش انیمیشن</string>
     <string name="storage_used">فضای اشغال‌شده: %1$s</string>
 
@@ -322,7 +371,7 @@
     <string name="season_autumn">پاییز</string>
     <string name="season_winter">زمستان</string>
 
-    <string name="offline_banner">آفلاین هستی؛ از حافظهٔ دستگاه نشان می‌دهیم (آخرین همگام‌سازی: %1$s)</string>
+    <string name="offline_banner">همهٔ داده‌ها از حافظهٔ همین دستگاه نمایش داده می‌شوند؛ سن داده: %1$s.</string>
     <string name="loading">در حال بارگذاری…</string>
     <string name="general_error">اتصال برقرار نشد. دوباره تلاش کن.</string>
 
@@ -340,7 +389,6 @@
     <string name="review_closed">مکان بسته بود؛ نشان پس از بازگشایی ممکن است.</string>
     <string name="schematic_map_note">نمای ساده‌شدهٔ آفلاین؛ نقشهٔ واقعی با سرویس نقشهٔ تأییدشده نمایش داده می‌شود.</string>
     <string name="list_equivalent">نمایش فهرستی معادل نقشه</string>
-    <string name="invalid_phone">شمارهٔ موبایل معتبر نیست. با ۰۹ شروع کن.</string>
     <string name="seasonal_goal_hint">در فصل «%1$s» هنوز بازدیدی نداری؛ %2$s فصل از ۴ فصل سال را پوشش دادی.</string>
     <string name="cat_garden">باغ ایرانی</string>
     <string name="access_notes_title">اطلاعات بازدید</string>
@@ -357,14 +405,14 @@
     <string name="simulated_warning">این بازدید شبیه‌سازی‌شده است و در آمار رسمی شمرده نمی‌شود.</string>
     <string name="note_hint">یک یادداشت کوتاه (اختیاری)</string>
     <string name="save_photo_memory">ذخیره به‌عنوان خاطره</string>
-    <string name="upload_state_hint">برای ارسال اینترنت لازم است؛ بقیه چیز آفلاین می‌ماند.</string>
+    <string name="upload_state_hint">همهٔ مراحل ثبت و تأیید روی همین دستگاه انجام می‌شود.</string>
     <string name="empty_queue">چیزی در انتظار نیست.</string>
     <string name="queue_empty_hint">بازدیدهای ثبت‌شدهٔ تو اینجا فهرست می‌شوند.</string>
     <string name="reward_granted">پاداش: +%1$s %2$s</string>
     <string name="xp_kind_explore">امتیاز کشف</string>
     <string name="xp_kind_loyal">امتیاز بازگشت</string>
     <string name="appeal_history">تاریخچهٔ درخواست بررسی</string>
-    <string name="appeal_pending_state">درخواست بررسی تو در صف است.</string>
+    <string name="appeal_pending_state">درخواست بررسی روی دستگاه ثبت و برای پیگیری دستی علامت‌گذاری شد.</string>
     <string name="appeal_resolved">نتیجهٔ بررسی: %1$s</string>
     <string name="camera_perm_needed">برای گرفتن عکس، دسترسی دوربین لازم است. اگر رد کردی، از تنظیمات فعالش کن.</string>
     <string name="camera_error">دوربین خطا داد. دوباره امتحان کن.</string>
@@ -394,6 +442,7 @@
     <string name="companion_add">افزودن هم‌سفر</string>
     <string name="companion_consent">با رضایت او</string>
     <string name="trip_closed">سفر بسته شد؛ در حال ساخت یادگاری…</string>
+    <string name="trip_route_info">مسیر: %1$s · وسیله: %2$s</string>
     <string name="leave_group">ترک گروه</string>
     <string name="leave_warning">با خروج، پیشرفت مشترک تو برای این مأموریت محاسبه نمی‌شود. بازدیدهای تأییدشدهٔ خودت حفظ می‌شوند.</string>
     <string name="activity_history">تاریخچه فعالیت</string>
@@ -408,6 +457,10 @@
     <string name="group_rule_collective">«مجموع پیشرفت اعضا»</string>
     <string name="voice_interrupted">ضبط ناقص ماند؛ فایل تا اینجا ذخیره شد.</string>
     <string name="voice_perm_body">برای ضبط صوت، دسترسی میکروفون فقط همین‌جا لازم است.</string>
+    <string name="import_voice">انتخاب فایل صوتی از دستگاه</string>
+    <string name="voice_import_too_long">فایل صوتی باید حداکثر یک دقیقه باشد.</string>
+    <string name="voice_import_invalid">این فایل صوتی قابل خواندن نیست.</string>
+    <string name="voice_import_failed">ورود فایل صوتی انجام نشد.</string>
     <string name="mic_denied">میکروفون رد شد؛ می‌توانی یادداشت بنویسی.</string>
     <string name="capsule_created">کپسول ساخته شد. تا زمان بازگشایی، محتوایش در هیچ پیش‌نمایشی نشان داده نمی‌شود.</string>
     <string name="capsule_choosing">یک خاطره برای کپسول انتخاب کن</string>
@@ -423,13 +476,15 @@
     <string name="stops_order_hint">می‌توانی بعداً ایستگاه‌ها را جابه‌جا کنی؛ ویرایش سفر روی شواهد تأییدشده اثر ندارد.</string>
     <string name="export_started">در حال آماده‌سازی بسته خروجی…</string>
     <string name="export_ready">بستهٔ خروجی آماده است.</string>
+    <string name="export_failed">ساخت بستهٔ خروجی ناموفق بود؛ دوباره تلاش کن.</string>
+    <string name="share_export">اشتراک‌گذاری بستهٔ خروجی</string>
     <string name="permissions_state">وضعیت دسترسی‌ها</string>
-    <string name="notif_state">وضعیت اعلان‌ها</string>
+    <string name="notif_state">وضعیت یادآوری‌های محلی</string>
     <string name="share_default_private">پیش‌فرض اشتراک: خصوصی، بدون مختصات دقیق</string>
     <string name="account_signed_out">از حساب خارج شدی. داده‌های محلی تا ورود دوباره می‌مانند.</string>
-    <string name="download_region">دانلود بستهٔ %1$s</string>
-    <string name="downloaded_age">آخرین به‌روزرسانی: %1$s</string>
-    <string name="downloads_empty">هنوز بسته‌ای دانلود نکردی.</string>
+    <string name="download_region">بستهٔ محلی %1$s</string>
+    <string name="downloaded_age">زمان آماده‌سازی: %1$s</string>
+    <string name="downloads_empty">محتوای پایه از قبل روی دستگاه است.</string>
     <string name="profile_no_name">مسافر گشتینو</string>
     <string name="stat_returns">سفرهای مستقل</string>
     <string name="stat_memories">خاطره</string>
@@ -457,7 +512,7 @@
     <string name="memories_empty">هنوز خاطره‌ای نداری. از یک بازدید، عکس یا صدا بساز.</string>
     <string name="expires_on">اعتبار تا: %1$s</string>
     <string name="rewards_empty">هنوز پاداشی نداری؛ با بازدیدهای تأییدشده به پیشنهادها می‌رسی.</string>
-    <string name="sign_in_cta">برای همگام‌سازی و پاداش‌ها وارد شو</string>
+    <string name="sign_in_cta">برای انتخاب نام پروفایل محلی ادامه بده</string>
     <string name="suggest_required">نام مکان لازم است.</string>
     <string name="choose_place_optional">انتخاب مکان (اختیاری)</string>
     <string name="week_earlier">یک هفته زودتر</string>

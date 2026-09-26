@@ -10,16 +10,15 @@ import java.time.Instant
 /**
  * Deterministic evidence evaluation for a visit capture (spec §5).
  *
- * The UI treats this as "the server": it never trusts client score flags, the logic
- * is pure data-in/data-out so a future remote `VerificationService` adapter can
- * replace the local engine without touching screens (per the replaceable-adapters
- * rule). No single weak signal ever hard-fails an otherwise valid user:
+ * The UI treats this deterministic local engine as the authority for this offline
+ * build; it never trusts client score flags. No single weak signal ever hard-fails
+ * an otherwise valid user:
  * mock-location state or poor accuracy produce REVIEW, not REJECT. Rejection is
  * reserved for demonstrated invalid submissions (stale sample + outside zone +
  * wrong destination).
  */
 
-/** Server decision states (spec §5 state machine). */
+/** Decision states (spec §5 state machine). */
 enum class Decision { PENDING, APPROVED, NEEDS_REVIEW, REJECTED }
 
 /** Local sync states (spec §5). */
@@ -37,7 +36,7 @@ data class VisitEvidence(
     val samples: List<LocationSample>,
     /** Wall-clock capture time of the photo (device clock — untrusted offline). */
     val capturedAt: Instant,
-    /** Time the submission was accepted locally/server. Trusted anchor. */
+    /** Time the local evaluation was accepted. Trusted only within this device. */
     val receiptAt: Instant,
     /** Photo taken live in CameraX (true) vs imported from gallery (false). */
     val liveCamera: Boolean,
@@ -103,7 +102,9 @@ class VerificationEngine(
         }
         if (!anyNear) reasons += ReasonKey.OUTSIDE_ZONE
 
-        if (evidence.duplicatePhotoChecksums > 1) reasons += ReasonKey.DUPLICATE_PHOTO
+        // The value is the number of already-approved matches, so one prior
+        // match is enough to require review.
+        if (evidence.duplicatePhotoChecksums > 0) reasons += ReasonKey.DUPLICATE_PHOTO
         if (evidence.impossibleTravel) reasons += ReasonKey.IMPOSSIBLE_TRAVEL
         if (evidence.mockLocationFlag) reasons += ReasonKey.MOCK_LOCATION
         if (evidence.samples.any { it.simulated }) reasons += ReasonKey.SIMULATED

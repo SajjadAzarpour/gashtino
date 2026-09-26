@@ -47,6 +47,7 @@ object Routes {
     const val REWARDS = "rewards"
     const val VISITOR_UPDATE = "visitor_update/{visitUuid}"
     const val SUGGEST_PLACE = "suggest_place"
+    const val LOCAL_REVIEW_QUEUE = "local_review_queue"
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
     const val ACCOUNT_DELETE = "account_delete"
@@ -215,6 +216,7 @@ fun GashtinoNavHost(
             arguments = listOf(navArgument("visitUuid") {}),
         ) { entry -> VisitorUpdateScreen(nav, entry.arguments!!.getString("visitUuid")!!) }
         composable(Routes.SUGGEST_PLACE) { SuggestPlaceScreen(nav) }
+        composable(Routes.LOCAL_REVIEW_QUEUE) { ContributionReviewScreen(nav) }
         composable(Routes.PROFILE) { ProfileScreen(nav) }
         composable(Routes.SETTINGS) { SettingsScreen(nav) }
         composable(Routes.ACCOUNT_DELETE) { AccountDeleteScreen(nav) }

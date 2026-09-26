@@ -10,18 +10,15 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import ir.gashtino.app.data.local.SettingsDao
-import ir.gashtino.app.data.local.SettingsEntity
 import ir.gashtino.app.data.local.VisitDao
 import ir.gashtino.app.domain.repo.VisitRepository
 import java.util.concurrent.TimeUnit
 
 /**
- * Resumable sync queue (spec §5/§9): draft → queued → uploading → submitted with
- * retryable_error on interruption; WorkManager survives process death and restarts,
- * and the repository's idempotent submit makes replays safe. The "upload" step in
- * this offline dev adapter is a direct local submit — no network, no fake success.
- * Wi-Fi-only is honored when the user enabled it (S14).
+ * Resumable local-evaluation queue (spec §5/§9): draft → queued → uploading →
+ * submitted with retryable_error on interruption. WorkManager survives process
+ * death and restarts, and the repository's idempotent local decision makes replays safe.
+ * No network, account, or server is involved in this worker.
  */
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
@@ -46,7 +43,7 @@ class SyncWorker @AssistedInject constructor(
                 if (v.photoPath == null) continue
                 visits.setSyncState(v.uuid, "uploading")
                 try {
-                    repo.submit(v.uuid) // local decision; remote adapter swaps here
+                    repo.submit(v.uuid) // deterministic on-device decision
                     visits.setSyncState(v.uuid, "submitted") // terminal queue state once decided
                 } catch (e: Exception) {
                     failures++
@@ -58,12 +55,9 @@ class SyncWorker @AssistedInject constructor(
     }
 
     companion object {
-        const val UNIQUE = "gashtino-sync"
-        const val KEY_WIFI_ONLY = "sync.wifi_only"
+        const val UNIQUE = "gashtino-local-evaluation"
 
         fun enqueue(context: Context) {
-            // Local dev adapter: no network constraint needed for local submission.
-            // The remote implementation will constrain by the user's Wi-Fi-only setting.
             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
@@ -73,10 +67,4 @@ class SyncWorker @AssistedInject constructor(
         /** Manual retry from S14. */
         fun forceNow(context: Context) = enqueue(context)
     }
-}
-
-/** Scheduling on settings change (wifi-only toggle). */
-object SyncPrefs {
-    suspend fun setWifiOnly(dao: SettingsDao, on: Boolean) =
-        dao.put(SettingsEntity(SyncWorker.KEY_WIFI_ONLY, if (on) "1" else "0"))
 }

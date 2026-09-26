@@ -1,5 +1,6 @@
 package ir.gashtino.app.ui.screens
 
+import android.Manifest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,6 +21,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
 import ir.gashtino.app.R
 import ir.gashtino.app.core.geo.GeoPoint
 import ir.gashtino.app.core.persian.Persian
@@ -30,6 +34,7 @@ import ir.gashtino.app.data.local.GashtinoDatabase
 import ir.gashtino.app.data.local.GrantDao
 import ir.gashtino.app.data.local.VisitDao
 import ir.gashtino.app.data.local.VisitEntity
+import ir.gashtino.app.data.sync.LocalReminderScheduler
 import ir.gashtino.app.data.repo.persianOf
 import ir.gashtino.app.domain.repo.UserSession
 import ir.gashtino.app.domain.repo.AuthRepository
@@ -49,6 +54,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import javax.inject.Inject
 
 /* ============================================================== S32 === */
@@ -105,7 +112,7 @@ fun RewardsScreen(nav: NavHostController, vm: RewardsViewModel = hiltViewModel()
                         status = when (state.tab) { 1 -> "used"; 2 -> "expired"; else -> "active" },
                         revealedCode = if (state.revealed == row.ent.id) row.ent.code else null,
                         onReveal = { vm.reveal(row.ent.id) },
-                        // Sample-campaign header art (real campaigns arrive with the backend).
+                        // Sample-campaign header art from the bundled local catalog.
                         headerArtRes = if (row.campaign?.id == "cp_sample_cafe") R.drawable.gas_reward_sample_campaign else 0,
                     )
                 }
@@ -284,6 +291,9 @@ class ProfileViewModel @Inject constructor(
     private val passport: PassportRepository,
     private val memories: MemoryRepository,
     private val session: UserSession,
+    private val auth: AuthRepository,
+    private val places: PlaceRepository,
+    private val settings: ir.gashtino.app.domain.repo.SettingsRepository,
 ) : ViewModel() {
     data class Ui(
         val ready: Boolean = false,
@@ -294,6 +304,7 @@ class ProfileViewModel @Inject constructor(
         val memoryCount: Int = 0,
         val xp: Triple<Int, Int, Int> = Triple(0, 0, 0),
         val name: String = "",
+        val pinned: ir.gashtino.app.data.repo.Place? = null,
     )
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
@@ -312,6 +323,8 @@ class ProfileViewModel @Inject constructor(
             returns = returns,
             memoryCount = memories.countOnce(uid),
             xp = xp,
+            name = auth.displayName(),
+            pinned = settings.get(SettingsViewModel.KEY_PINNED_PLACE)?.takeIf { it.isNotBlank() }?.let { places.place(it) },
         )
     }
 }
@@ -319,10 +332,17 @@ class ProfileViewModel @Inject constructor(
 @Composable
 fun ProfileScreen(nav: NavHostController, vm: ProfileViewModel = hiltViewModel()) {
     val state by vm.ui.collectAsState()
+    var helpOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.profile_title)) }) { p ->
         if (!state.ready) { Loader(Modifier.padding(p)); return@Scaffold }
         Column(Modifier.padding(p).padding(16.dp)) {
+            ScenicHeader(
+                imageRes = R.drawable.gas_profile_header,
+                title = stringResource(R.string.profile_title),
+                subtitle = stringResource(R.string.app_tagline),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -357,13 +377,27 @@ fun ProfileScreen(nav: NavHostController, vm: ProfileViewModel = hiltViewModel()
             ProfileLink(R.drawable.ic_gas_shield, stringResource(R.string.privacy)) { nav.navigate(Routes.SETTINGS) }
             ProfileLink(R.drawable.ic_gas_gift, stringResource(R.string.rewards_title)) { nav.navigate(Routes.REWARDS) }
             ProfileLink(R.drawable.ic_gas_flag, stringResource(R.string.suggest_title)) { nav.navigate(Routes.SUGGEST_PLACE) }
-            ProfileLink(R.drawable.ic_gas_help, stringResource(R.string.help)) { }
+            ProfileLink(R.drawable.ic_gas_shield, stringResource(R.string.local_review_title)) { nav.navigate(Routes.LOCAL_REVIEW_QUEUE) }
+            ProfileLink(R.drawable.ic_gas_help, stringResource(R.string.help)) { helpOpen = true }
             Spacer(Modifier.height(8.dp))
             ProfileLink(R.drawable.ic_gas_settings, stringResource(R.string.settings_title)) { nav.navigate(Routes.SETTINGS) }
             Spacer(Modifier.height(12.dp))
             // Pinned place/achievement row (S35 content).
             Text(stringResource(R.string.pinned_place), style = MaterialTheme.typography.titleSmall, color = Muted)
+            state.pinned?.let { pinned ->
+                OutlinedCard(onClick = { nav.navigate(Routes.destination(pinned.id)) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(pinned.nameFa, Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium)
+                }
+            } ?: Text(stringResource(R.string.pinned_none), style = MaterialTheme.typography.bodySmall, color = Muted)
         }
+    }
+    if (helpOpen) {
+        AlertDialog(
+            onDismissRequest = { helpOpen = false },
+            title = { Text(stringResource(R.string.help)) },
+            text = { Text(stringResource(R.string.help_offline_body)) },
+            confirmButton = { TextButton(onClick = { helpOpen = false }) { Text(stringResource(R.string.close)) } },
+        )
     }
 }
 
@@ -393,17 +427,18 @@ class SettingsViewModel @Inject constructor(
     private val settings: ir.gashtino.app.domain.repo.SettingsRepository,
     private val auth: AuthRepository,
     private val media: ir.gashtino.app.data.media.MediaStore,
+    private val db: GashtinoDatabase,
     private val contributions: ContributionRepository,
     private val session: UserSession,
 ) : ViewModel() {
     data class Ui(
         val ready: Boolean = false,
-        val wifiOnly: Boolean = false,
         val reducedMotion: Boolean = false,
         val privateShare: Boolean = true,
         val notifications: Boolean = true,
         val storageFa: String = "",
         val exportState: String = "idle",
+        val exportPath: String? = null,
         val deleteState: String? = null,
     )
     private val _ui = MutableStateFlow(Ui())
@@ -412,36 +447,144 @@ class SettingsViewModel @Inject constructor(
     fun load() = viewModelScope.launch {
         _ui.value = Ui(
             ready = true,
-            wifiOnly = settings.get(ir.gashtino.app.data.sync.SyncWorker.KEY_WIFI_ONLY) == "1",
             reducedMotion = settings.get(KEY_REDUCE_MOTION) == "1",
             privateShare = settings.get(KEY_PRIVATE_SHARE) != "0",
             notifications = settings.get(KEY_NOTIFICATIONS) != "0",
             storageFa = media.formatBytes(media.totalUsedBytes()),
             exportState = settings.get(KEY_EXPORT_STATE) ?: "idle",
+            exportPath = settings.get(KEY_EXPORT_PATH)?.takeIf { java.io.File(it).isFile },
             deleteState = settings.get(KEY_DELETE_STATE),
         )
-    }
-
-    fun setWifiOnly(v: Boolean) = viewModelScope.launch {
-        settings.put(ir.gashtino.app.data.sync.SyncWorker.KEY_WIFI_ONLY, if (v) "1" else "0"); load()
     }
 
     fun setReducedMotion(v: Boolean) = viewModelScope.launch { settings.put(KEY_REDUCE_MOTION, if (v) "1" else "0"); load() }
 
     fun setPrivateShare(v: Boolean) = viewModelScope.launch { settings.put(KEY_PRIVATE_SHARE, if (v) "1" else "0"); load() }
 
-    fun setNotifications(v: Boolean) = viewModelScope.launch { settings.put(KEY_NOTIFICATIONS, if (v) "1" else "0"); load() }
-
-    /** Export job: writes an archive of user notes/memories (local first), state visible. */
-    fun export() = viewModelScope.launch {
-        settings.put(KEY_EXPORT_STATE, "running"); load()
-        // Real export: copy text memories + a manifest into exports/ (privacy-safe: no coords).
-        val file = java.io.File(media.exportDir(), "gashtino_export.json")
-        file.writeText("""{"exported_at":"${System.currentTimeMillis()}","note":"gashtino local export"}""")
-        settings.put(KEY_EXPORT_STATE, "done"); load()
+    fun setNotifications(context: android.content.Context, v: Boolean) = viewModelScope.launch {
+        settings.put(KEY_NOTIFICATIONS, if (v) "1" else "0")
+        LocalReminderScheduler.setEnabled(context, v)
+        load()
     }
 
-    fun logout(onDone: () -> Unit) = viewModelScope.launch { auth.logout(); session.refreshIdentity(); onDone() }
+    /** Export job: writes a real local manifest plus a portable media archive. */
+    fun export() = viewModelScope.launch {
+        settings.put(KEY_EXPORT_STATE, "running"); load()
+        val archive = runCatching {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val uid = session.userId.value
+                val file = java.io.File(media.exportDir(), "gashtino_export.json")
+                val visits = db.visits().forUser(uid)
+                val memories = db.memories().forUser(uid)
+                val trips = db.trips().forUser(uid)
+                val photoPaths = (visits.mapNotNull { it.photoPath } + memories.filter { it.kind == "photo" }.mapNotNull { it.filePath }).distinct()
+                val voicePaths = memories.filter { it.kind == "voice" }.mapNotNull { it.filePath }.distinct()
+                val root = JSONObject()
+                    .put("format_version", 2)
+                    .put("exported_at", System.currentTimeMillis())
+                    .put("user", JSONObject().put("id", uid).put("display_name", auth.displayName()))
+                    .put("media_archive", "media/")
+                    .put("saved_places", JSONArray(db.saved().savedIdList(uid)))
+                    .put("recent_searches", JSONArray(db.searchHistory().recent(uid)))
+                    .put("visits", JSONArray().apply {
+                        visits.forEach { v ->
+                            put(JSONObject().apply {
+                                put("uuid", v.uuid)
+                                put("place_id", v.placeId)
+                                put("captured_at", v.capturedAt)
+                                put("decision", v.decision)
+                                put("sync_state", v.syncState)
+                                put("accuracy_meters", v.accuracyMeters)
+                                put("simulated", v.simulated)
+                                put("mock_location", v.mockLocationFlag)
+                                put("note", v.noteFa)
+                                put("has_photo", v.photoPath != null)
+                                put("photo_file", v.photoPath?.substringAfterLast(java.io.File.separatorChar))
+                            })
+                        }
+                    })
+                    .put("memories", JSONArray().apply {
+                        memories.forEach { m ->
+                            put(JSONObject().apply {
+                                put("id", m.id)
+                                put("place_id", m.placeId)
+                                put("kind", m.kind)
+                                put("created_at", m.createdAt)
+                                put("text", m.text)
+                                put("duration_seconds", m.durationSec)
+                                put("visit_uuid", m.visitUuid)
+                                put("same_angle_of", m.sameAngleOf)
+                                put("has_file", m.filePath != null)
+                                put("file_name", m.filePath?.substringAfterLast(java.io.File.separatorChar))
+                                put("capsule_unlocked", m.capsuleUnlocked)
+                            })
+                        }
+                    })
+                    .put("trips", JSONArray().apply {
+                        trips.forEach { t ->
+                            put(JSONObject().apply {
+                                put("id", t.id)
+                                put("name", t.nameFa)
+                                put("start_epoch_day", t.startEpochDay)
+                                put("end_epoch_day", t.endEpochDay)
+                                put("start_place_id", t.startPlaceId)
+                                put("end_place_id", t.endPlaceId)
+                                put("transport_mode", t.transportMode)
+                                put("notes", t.notesFa)
+                                put("closed_at", t.closedAt)
+                                put("stops", JSONArray().apply {
+                                    db.trips().stops(t.id).forEach { stop ->
+                                        put(JSONObject().apply {
+                                            put("place_id", stop.placeId)
+                                            put("order", stop.orderIndex)
+                                            put("note", stop.noteFa)
+                                        })
+                                    }
+                                })
+                            })
+                        }
+                    })
+                    .put("grants", JSONArray().apply {
+                        db.grants().forUser(uid).forEach { g ->
+                            put(JSONObject().apply {
+                                put("rule_id", g.ruleId)
+                                put("rule_version", g.ruleVersion)
+                                put("place_id", g.placeId)
+                                put("granted_at", g.grantedAt)
+                                put("exploration_xp", g.explorationXp)
+                                put("loyalty_xp", g.loyaltyXp)
+                                put("memory_xp", g.memoryXp)
+                                put("revoked", g.revoked)
+                            })
+                        }
+                    })
+                    .put("contributions", JSONArray().apply {
+                        db.contributions().forUser(uid).forEach { c ->
+                            put(JSONObject().apply {
+                                put("id", c.id)
+                                put("type", c.type)
+                                put("target_place_id", c.targetPlaceId)
+                                put("payload", c.payload)
+                                put("status", c.status)
+                                put("created_at", c.createdAt)
+                                put("reviewed_at", c.reviewedAt)
+                            })
+                        }
+                    })
+                file.writeText(root.toString(2))
+                media.createExportArchive(file, photoPaths, voicePaths)
+            }
+        }.getOrNull()
+        settings.put(KEY_EXPORT_STATE, if (archive != null) "done" else "error")
+        settings.put(KEY_EXPORT_PATH, archive?.absolutePath.orEmpty())
+        load()
+    }
+
+    fun logout(onDone: () -> Unit) = viewModelScope.launch {
+        auth.logout()
+        session.refreshIdentityNow()
+        onDone()
+    }
 
     fun requestDeletion() = viewModelScope.launch {
         // Deletion runs as a job; we only show progress after it, never claim done early.
@@ -452,30 +595,38 @@ class SettingsViewModel @Inject constructor(
     companion object {
         const val KEY_REDUCE_MOTION = "ui.reduce_motion"
         const val KEY_PRIVATE_SHARE = "ui.private_share"
-        const val KEY_NOTIFICATIONS = "ui.notifications"
+        const val KEY_NOTIFICATIONS = LocalReminderScheduler.KEY_ENABLED
+        const val KEY_PINNED_PLACE = "profile.pinned_place"
         const val KEY_EXPORT_STATE = "data.export_state"
+        const val KEY_EXPORT_PATH = "data.export_path"
         const val KEY_DELETE_STATE = "data.delete_state"
     }
 }
 
+@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel()) {
     val state by vm.ui.collectAsState()
     val ctx = LocalContext.current
+    val notificationPermission = rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
     LaunchedEffect(Unit) { vm.load() }
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.settings_title), onBack = { nav.popBackStack() }) }) { p ->
         if (!state.ready) { Loader(Modifier.padding(p)); return@Scaffold }
         Column(Modifier.padding(p).verticalScroll(rememberScrollState())) {
             SettingSection(stringResource(R.string.notifications)) {
-                // Persisted user preference; push delivery itself needs the provider
-                // adapter (blocked as B-07), so no fake notification is ever scheduled.
-                SettingToggle(stringResource(R.string.notif_state), state.notifications) { vm.setNotifications(it) }
+                SettingToggle(stringResource(R.string.notif_state), state.notifications) {
+                    vm.setNotifications(ctx, it)
+                    if (it && !notificationPermission.status.isGranted) notificationPermission.launchPermissionRequest()
+                }
+                if (state.notifications && !notificationPermission.status.isGranted) {
+                    Fa(stringResource(R.string.notif_permission_hint), style = MaterialTheme.typography.bodySmall, color = Warning)
+                }
             }
             SettingSection(stringResource(R.string.share_defaults)) {
                 SettingToggle(stringResource(R.string.share_default_private), state.privateShare) { vm.setPrivateShare(it) }
             }
-            SettingSection(stringResource(R.string.offline_sync)) {
-                SettingToggle(stringResource(R.string.wi_fi_only), state.wifiOnly) { vm.setWifiOnly(it) }
+            SettingSection(stringResource(R.string.local_processing)) {
+                Fa(stringResource(R.string.local_processing_note), style = MaterialTheme.typography.bodySmall, color = Muted)
                 Fa(stringResource(R.string.storage_used, state.storageFa), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             SettingSection(stringResource(R.string.accessibility)) {
@@ -483,8 +634,19 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
             }
             SettingSection(stringResource(R.string.data_export)) {
                 when (state.exportState) {
-                    "done" -> Text(stringResource(R.string.export_ready), color = Success, style = MaterialTheme.typography.bodySmall)
+                    "done" -> {
+                        Text(stringResource(R.string.export_ready), color = Success, style = MaterialTheme.typography.bodySmall)
+                        state.exportPath?.let { path ->
+                            Spacer(Modifier.height(6.dp))
+                            SecondaryAction(stringResource(R.string.share_export), { shareLocalExport(ctx, path) })
+                        }
+                    }
                     "running" -> Text(stringResource(R.string.export_started), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    "error" -> {
+                        Text(stringResource(R.string.export_failed), color = ErrorColor, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(6.dp))
+                        SecondaryAction(stringResource(R.string.data_export), { vm.export() })
+                    }
                     else -> SecondaryAction(stringResource(R.string.data_export), { vm.export() })
                 }
             }
@@ -516,6 +678,22 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
             Spacer(Modifier.height(28.dp))
         }
     }
+}
+
+private fun shareLocalExport(context: android.content.Context, path: String) {
+    val file = java.io.File(path)
+    if (!file.isFile) return
+    val uri = androidx.core.content.FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file,
+    )
+    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "application/zip"
+        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching { context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.share_export))) }
 }
 
 @Composable
@@ -550,9 +728,8 @@ class AccountDeleteViewModel @Inject constructor(
     fun setConfirm(t: String) { _ui.value = _ui.value.copy(confirmText = t) }
     fun requestFreshAuth() { _ui.value = _ui.value.copy(freshAuthOk = true) }
 
-    /** Local wipe (R16): every user row, media files and identity; content fixtures
-     *  are re-seeded so the app keeps working as a fresh install. Server-side deletion
-     *  remains tracked as B-05 when a backend exists. */
+    /** Local wipe (R16): every user row, media file, and local identity is removed;
+     *  fixture content is then re-seeded so the app keeps working as a fresh install. */
     fun delete(onDone: () -> Unit) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         _ui.value = _ui.value.copy(started = true)
         db.clearAllTables()

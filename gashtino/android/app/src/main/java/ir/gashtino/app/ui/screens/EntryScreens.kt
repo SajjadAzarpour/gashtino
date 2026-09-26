@@ -28,13 +28,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import ir.gashtino.app.R
-import ir.gashtino.app.core.persian.Persian
 import ir.gashtino.app.domain.repo.AuthRepository
 import ir.gashtino.app.ui.AppViewModel
-import ir.gashtino.app.ui.theme.Muted
 import ir.gashtino.app.ui.components.*
 import ir.gashtino.app.ui.nav.Routes
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -126,51 +123,22 @@ class SignInViewModel @Inject constructor(
     private val session: ir.gashtino.app.domain.repo.UserSession,
 ) : ViewModel() {
     sealed interface Ui
-    data class Idle(val phone: String) : Ui
-    data class OtpSent(val phone: String, val secondsLeft: Int) : Ui
-    data class RateLimited(val phone: String) : Ui
-    data class CodeError(val phone: String) : Ui
+    data class Idle(val name: String) : Ui
     data class SignedIn(val userId: String) : Ui
-    data class InvalidNumber(val phone: String) : Ui
 
     private val _ui = MutableStateFlow<Ui>(Idle(""))
     val ui: StateFlow<Ui> = _ui
 
-    fun onPhone(v: String) {
-        val cleaned = Persian.normalizeDigits(v).filter { it.isDigit() || it == '+' }
-        _ui.value = Idle(cleaned)
+    fun onName(v: String) {
+        _ui.value = Idle(v.take(40))
     }
 
-    fun requestOtp() {
-        val phone = (_ui.value as? Idle)?.phone ?: return
+    fun continueOffline() {
+        val name = (_ui.value as? Idle)?.name.orEmpty()
         viewModelScope.launch {
-            when (auth.requestOtp(phone)) {
-                AuthRepository.OtpOutcome.SENT_DEV -> startResend(phone, 60)
-                AuthRepository.OtpOutcome.RATE_LIMITED -> _ui.value = RateLimited(phone)
-                AuthRepository.OtpOutcome.INVALID_NUMBER -> _ui.value = InvalidNumber(phone)
-            }
-        }
-    }
-
-    private fun startResend(phone: String, secs: Int) {
-        _ui.value = OtpSent(phone, secs)
-        viewModelScope.launch {
-            var s = secs
-            while (s > 0) {
-                delay(1000); s--
-                _ui.value = OtpSent(phone, s)
-            }
-        }
-    }
-
-    fun verify(code: String) {
-        viewModelScope.launch {
-            if (auth.verifyOtp(Persian.normalizeDigits(code))) {
-                session.refreshIdentity() // all screen VMs must observe the signed-in id
-                _ui.value = SignedIn(session.userId.value)
-            } else {
-                (_ui.value as? OtpSent)?.let { _ui.value = CodeError(it.phone) }
-            }
+            val id = auth.continueOffline(name)
+            session.refreshIdentityNow()
+            _ui.value = SignedIn(id)
         }
     }
 
@@ -189,26 +157,7 @@ fun SignInScreen(nav: NavHostController, vm: SignInViewModel = hiltViewModel()) 
             Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         ) {
             when (val s = ui) {
-                is SignInViewModel.Idle -> SignInForm(s.phone, vm)
-                is SignInViewModel.InvalidNumber -> {
-                    SignInForm(s.phone, vm)
-                    InlineError(stringResource(R.string.invalid_phone), onRetry = { })
-                }
-                is SignInViewModel.OtpSent -> {
-                    OtpForm(s.phone, s.secondsLeft, vm)
-                    Text(stringResource(R.string.dev_otp_note), style = MaterialTheme.typography.bodySmall, color = Muted,
-                        modifier = Modifier.padding(top = 16.dp))
-                }
-                is SignInViewModel.RateLimited -> {
-                    SignInForm(s.phone, vm)
-                    Spacer(Modifier.height(8.dp))
-                    InlineError(stringResource(R.string.otp_rate_limited), onRetry = {})
-                }
-                is SignInViewModel.CodeError -> {
-                    OtpForm(s.phone, 0, vm)
-                    Spacer(Modifier.height(8.dp))
-                    InlineError(stringResource(R.string.otp_invalid), onRetry = {})
-                }
+                is SignInViewModel.Idle -> SignInForm(s.name, vm)
                 is SignInViewModel.SignedIn -> {
                     LaunchedEffect(s.userId) {
                         nav.navigate(Routes.HOME) { popUpTo(Routes.SIGN_IN) { inclusive = true } }
@@ -226,45 +175,19 @@ fun SignInScreen(nav: NavHostController, vm: SignInViewModel = hiltViewModel()) 
 }
 
 @Composable
-private fun SignInForm(phone: String, vm: SignInViewModel) {
-    var text by remember(phone) { mutableStateOf(phone) }
+private fun SignInForm(name: String, vm: SignInViewModel) {
+    var text by remember(name) { mutableStateOf(name) }
     Column {
         Text(stringResource(R.string.sign_in_body), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(
             value = text,
-            onValueChange = { vm.onPhone(it) },
-            label = { Text(stringResource(R.string.phone_label)) },
+            onValueChange = { text = it; vm.onName(it) },
+            label = { Text(stringResource(R.string.display_name_label)) },
             singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(16.dp))
-        PrimaryAction(stringResource(R.string.get_code), { vm.requestOtp() }, Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun OtpForm(phone: String, secondsLeft: Int, vm: SignInViewModel) {
-    var code by remember { mutableStateOf("") }
-    Column {
-        Fa(stringResource(R.string.otp_sent_to, phone), style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = code,
-            onValueChange = { if (it.length <= 4) { vm.verify(it); code = it } },
-            label = { Text(stringResource(R.string.otp_title)) },
-            singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        TextButton(
-            onClick = { vm.requestOtp() },
-            enabled = secondsLeft == 0,
-        ) {
-            Text(if (secondsLeft > 0) stringResource(R.string.otp_resend, Persian.toPersianDigits(secondsLeft.toLong()))
-            else stringResource(R.string.otp_resend, "۰"))
-        }
+        PrimaryAction(stringResource(R.string.continue_offline), { vm.continueOffline() }, Modifier.fillMaxWidth())
     }
 }

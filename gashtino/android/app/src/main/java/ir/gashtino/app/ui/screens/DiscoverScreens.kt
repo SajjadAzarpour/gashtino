@@ -41,8 +41,8 @@ import javax.inject.Inject
 
 /**
  * S05 — Discover map: viewport canvas + category chips + current-location control +
- * synchronized result sheet. The list stays fully usable when the map is unavailable
- * (spec §4); here the map is the offline schematic adapter with an honest note.
+ * result sheet. The list stays fully usable because the map is a bundled schematic
+ * adapter with an honest note.
  */
 @HiltViewModel
 class DiscoverViewModel @Inject constructor(
@@ -64,6 +64,14 @@ class DiscoverViewModel @Inject constructor(
 
     fun setCategory(c: String?) { _ui.value = _ui.value.copy(category = c) }
 
+}
+
+private fun discoverCategoryIcon(category: String?): Int? = when (category) {
+    "historical" -> R.drawable.ic_gas_heritage
+    "natural" -> R.drawable.ic_gas_leaf
+    "village" -> R.drawable.ic_gas_village
+    "garden" -> R.drawable.ic_gas_flower
+    else -> null
 }
 
 @Composable
@@ -101,15 +109,18 @@ fun DiscoverScreen(nav: NavHostController, vm: DiscoverViewModel = hiltViewModel
                     "historical" to R.string.cat_historical, "natural" to R.string.cat_natural,
                     "village" to R.string.cat_village, "garden" to R.string.cat_cultural)
                 items(cats) { pair ->
+                    val iconRes = discoverCategoryIcon(pair.first)
                     FilterChip(
                         selected = state.category == pair.first,
                         onClick = { vm.setCategory(pair.first) },
                         label = { Text(stringResource(pair.second)) },
+                        leadingIcon = iconRes?.let { res -> { Icon(painterResource(res), null, Modifier.size(18.dp)) } },
                     )
                 }
                 item {
                     FilterChip(selected = false, onClick = { nav.navigate(Routes.PROVINCES) },
-                        label = { Text(stringResource(R.string.province_browser_title)) })
+                        label = { Text(stringResource(R.string.province_browser_title)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_gas_map), null, Modifier.size(18.dp)) })
                 }
             }
         }
@@ -133,7 +144,7 @@ fun DiscoverScreen(nav: NavHostController, vm: DiscoverViewModel = hiltViewModel
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(8.dp),
                 )
             }
-            // Synchronized result sheet (list fallback always present).
+            // Local result sheet (list is always available).
             // Derived from tracked `state` so Room flow emissions recompose this lambda.
             val shown = state.category?.let { c -> state.all.filter { it.categoryId == c } } ?: state.all
             LazyColumn(
@@ -326,12 +337,14 @@ class SavedViewModel @Inject constructor(
         _ui.value = Ui(ids.mapNotNull { places.place(it) }, true)
     }
 
-    fun remove(placeId: String, undo: () -> Unit) = viewModelScope.launch {
+    fun remove(placeId: String) = viewModelScope.launch {
         places.unsave(session.userId.value, placeId)
         refresh()
-        // Undo: re-save within snackbar window
-        kotlinx.coroutines.delay(4_000)
-        undo()
+    }
+
+    fun restore(placeId: String) = viewModelScope.launch {
+        places.save(session.userId.value, placeId)
+        refresh()
     }
 
     fun addAllToTrip(tripId: String) = viewModelScope.launch {
@@ -342,8 +355,9 @@ class SavedViewModel @Inject constructor(
 @Composable
 fun SavedScreen(nav: NavHostController, vm: SavedViewModel = hiltViewModel()) {
     val state by vm.ui.collectAsState()
-    var undoPlace by remember { mutableStateOf<Place?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val undoLabel = stringResource(R.string.undo)
     LaunchedEffect(Unit) { vm.refresh() }
     Scaffold(
         topBar = { GashtinoTopBar(stringResource(R.string.saved_title), onBack = { nav.popBackStack() }) },
@@ -359,7 +373,22 @@ fun SavedScreen(nav: NavHostController, vm: SavedViewModel = hiltViewModel()) {
             } else {
                 LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.saved, key = { it.id }) { place ->
-                        CompactPlaceRow(place = place, onClick = { nav.navigate(Routes.destination(place.id)) })
+                        CompactPlaceRow(
+                            place = place,
+                            onClick = { nav.navigate(Routes.destination(place.id)) },
+                            trailing = {
+                                IconButton(onClick = {
+                                    vm.remove(place.id)
+                                    scope.launch {
+                                        if (snackbar.showSnackbar(place.nameFa, undoLabel, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                                            vm.restore(place.id)
+                                        }
+                                    }
+                                }) {
+                                    Icon(painterResource(R.drawable.ic_gas_close), stringResource(R.string.delete_confirm))
+                                }
+                            },
+                        )
                     }
                 }
             }

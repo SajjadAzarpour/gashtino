@@ -105,6 +105,10 @@ class VerificationEngineTest {
         assertEquals(Decision.NEEDS_REVIEW, engine.evaluate(zone, evidence(fresh(inside), impossible = true)).decision)
     }
 
+    @Test fun one_prior_duplicate_photo_also_goes_to_review() {
+        assertEquals(Decision.NEEDS_REVIEW, engine.evaluate(zone, evidence(fresh(inside), duplicates = 1)).decision)
+    }
+
     @Test fun multiple_samples_any_good_one_counts() {
         // Noisy first fix, clean second fix: valid overall.
         val r = engine.evaluate(zone, evidence(

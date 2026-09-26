@@ -11,6 +11,7 @@ import ir.gashtino.app.data.local.SavedPlaceEntity
 import ir.gashtino.app.data.local.SavedPlaceDao
 import ir.gashtino.app.data.local.SearchHistoryDao
 import ir.gashtino.app.data.local.RecentSearchEntity
+import ir.gashtino.app.data.media.MediaStore
 import ir.gashtino.app.data.repo.Place
 import ir.gashtino.app.data.repo.toDomain
 import kotlinx.coroutines.flow.Flow
@@ -27,8 +28,8 @@ data class DiscoveryState(
 
 /**
  * Discovery repository. The list always works from cache (basic browsing survives map
- * /provider failure, spec §4); a `MapService` adapter renders pins when available.
- * Filters/sort are deterministic and pure so search works identically online/offline.
+ * /provider failure, spec §4); the bundled schematic adapter renders pins locally.
+ * Filters/sort are deterministic and pure so search is reproducible on the device.
  */
 @Singleton
 class PlaceRepository @Inject constructor(
@@ -68,20 +69,13 @@ class PlaceRepository @Inject constructor(
     suspend fun recentSearches(userId: String): List<String> = searchHistory.recent(userId)
     suspend fun clearSearches(userId: String) = searchHistory.clear(userId)
 
-    /**
-     * Search: normalized Persian matching (digits + ی/ك variants). Falls back to the
-     * nearest verified results when the exact area has no destination (spec §2).
-     */
+    /** Search: normalized Persian matching (digits + ی/ك variants). */
     suspend fun search(query: String, origin: GeoPoint?): List<Place> {
         val all = places.all().map { it.toDomain() }
         val q = query.trim().ifEmpty { return all.sortedBy { it.nameFa } }
         val matched = all.filter { it.searchable.contains(ir.gashtino.app.core.persian.Persian.normalizeForSearch(q)) }
-        return if (matched.isNotEmpty()) matched else nearestFallback(all, origin)
-    }
-
-    private fun nearestFallback(all: List<Place>, origin: GeoPoint?): List<Place> {
-        if (origin == null) return all
-        return all.sortedBy { Geo.distanceMeters(origin, it.point) }.take(10)
+        // A text search must never return unrelated places for a miss.
+        return matched
     }
 
     suspend fun nearby(origin: GeoPoint, radiusKm: Double = 30.0, limit: Int = 20): List<Place> =
@@ -98,7 +92,15 @@ class PlaceRepository @Inject constructor(
 class ContributionRepository @Inject constructor(private val dao: ContributionDao) {
     suspend fun suggestPlace(userId: String, nameFa: String, categoryId: String, provinceId: String,
                              countyId: String, lat: Double, lng: Double, sourceRef: String): ContributionEntity {
-        val payload = """{"name":"$nameFa","cat":"$categoryId","prov":"$provinceId","county":"$countyId","lat":$lat,"lng":$lng,"src":"$sourceRef"}"""
+        val payload = org.json.JSONObject().apply {
+            put("name", nameFa)
+            put("cat", categoryId)
+            put("prov", provinceId)
+            put("county", countyId)
+            put("lat", lat)
+            put("lng", lng)
+            put("src", sourceRef)
+        }.toString()
         val e = ContributionEntity(UUID.randomUUID().toString(), userId, "place_suggestion", null, payload,
             "submitted", System.currentTimeMillis())
         dao.upsert(e)
@@ -106,26 +108,38 @@ class ContributionRepository @Inject constructor(private val dao: ContributionDa
     }
 
     suspend fun visitorUpdate(userId: String, placeId: String, question: String, answer: String): ContributionEntity {
+        val payload = org.json.JSONObject().apply {
+            put("q", question)
+            put("a", answer)
+        }.toString()
         val e = ContributionEntity(UUID.randomUUID().toString(), userId, "visitor_update", placeId,
-            """{"q":"$question","a":"$answer"}""", "reviewed_pending", System.currentTimeMillis())
+            payload, "reviewed_pending", System.currentTimeMillis())
         dao.upsert(e)
         return e
     }
 
     /** Local dev queue: mark accepted so the reviewer UI and contributor badges progress. */
-    suspend fun accept(id: String) {
-        dao.all().firstOrNull { it.id == id }?.let {
-            dao.upsert(it.copy(status = "accepted", reviewedAt = System.currentTimeMillis()))
-        }
+    suspend fun accept(id: String) { resolveReview(id, accepted = true) }
+
+    suspend fun pendingReview() = dao.pendingReview()
+
+    /** Resolve a local review item once; concurrent/repeated taps cannot overwrite a decision. */
+    suspend fun resolveReview(id: String, accepted: Boolean): Boolean {
+        val status = if (accepted) "accepted" else "rejected"
+        return dao.resolveReview(id, status, System.currentTimeMillis()) == 1
     }
 
     fun flow(userId: String) = dao.forUserFlow(userId)
     suspend fun acceptedCount(userId: String) = dao.acceptedCount(userId)
 }
 
-/** Memories: notes, voice, photo pairs; capsules resolve unlock date server-side later. */
+/** Memories: notes, voice, photo pairs; capsule unlock rules run locally. */
 @Singleton
-class MemoryRepository @Inject constructor(private val dao: MemoryDao) {
+class MemoryRepository @Inject constructor(
+    private val dao: MemoryDao,
+    private val visits: ir.gashtino.app.data.local.VisitDao,
+    private val media: MediaStore,
+) {
     fun flow(userId: String) = dao.forUserFlow(userId)
     suspend fun flowOnce(userId: String) = dao.forUser(userId)
     suspend fun byPlaceOnce(userId: String, placeId: String) = dao.forPlace(userId, placeId)
@@ -143,7 +157,14 @@ class MemoryRepository @Inject constructor(private val dao: MemoryDao) {
     suspend fun addCapsule(userId: String, placeId: String?, text: String, unlockEpochMs: Long?, unlockOnEpisode: Boolean) =
         dao.upsert(MemoryEntity(UUID.randomUUID().toString(), userId, placeId, "note", null, text,
             System.currentTimeMillis(), unlockEpochMs = unlockEpochMs, unlockOnNextEpisode = unlockOnEpisode))
-    suspend fun delete(id: String) = dao.delete(id)
+    suspend fun delete(id: String) {
+        val memory = dao.byId(id)
+        val path = memory?.filePath
+        if (path != null && dao.countWithFilePathExcluding(path, id) == 0 && visits.countWithPhotoPath(path) == 0) {
+            media.deleteFile(path)
+        }
+        dao.delete(id)
+    }
     suspend fun unlock(id: String) = dao.unlock(id)
     /** Capsules whose date has passed but are still locked (unlock sweep on app start). */
     suspend fun expiredLockedCapsules(now: Long) = dao.lockedCapsules(now)

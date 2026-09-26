@@ -69,6 +69,7 @@ import ir.gashtino.app.ui.theme.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -251,6 +252,7 @@ class CameraViewModel @Inject constructor(
     data class Ui(
         val place: Place? = null,
         val overlayPath: String? = null,
+        val overlayMemoryId: String? = null,
         val overlayAlpha: Float = 0.5f,
         val flash: Boolean = false,
         val capturing: Boolean = false,
@@ -266,14 +268,17 @@ class CameraViewModel @Inject constructor(
     fun load(placeId: String, overlayOf: String?, simulated: Boolean) = viewModelScope.launch {
         _ui.value = _ui.value.copy(place = places.byId(placeId)?.toDomain(), simulated = simulated)
         if (overlayOf != null && overlayOf != "none") {
-            memories.byId(overlayOf)?.filePath?.let { _ui.value = _ui.value.copy(overlayPath = it) }
+            memories.byId(overlayOf)?.filePath?.let {
+                _ui.value = _ui.value.copy(overlayPath = it, overlayMemoryId = overlayOf)
+            }
         }
     }
 
     fun setAlpha(v: Float) { _ui.value = _ui.value.copy(overlayAlpha = v) }
     fun toggleFlash() { _ui.value = _ui.value.copy(flash = !_ui.value.flash) }
+    fun resetCapture() { _ui.value = _ui.value.copy(capturedUuid = null, error = null, capturing = false) }
 
-    /** Capture → durable draft (S13 rule: save the draft before starting upload). */
+    /** Capture → durable local draft (S13 rule: save before local evaluation). */
     fun onCaptured(path: String) = viewModelScope.launch {
         val p = _ui.value.place ?: return@launch
         val uid = session.userId.value
@@ -340,13 +345,13 @@ fun CameraScreen(nav: NavHostController, placeId: String, overlayOf: String?, si
                     provider = ProcessCameraProvider.getInstance(ctx).get()
                 }
                 val previewView = remember { PreviewView(ctx) }
-                val imageCapture = remember {
+                val imageCapture = remember(state.flash) {
                     ImageCapture.Builder()
                         .setFlashMode(if (state.flash) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
                         .build().also { vm.imageCapture = it }
                 }
                 val lifecycleOwner = LocalLifecycleOwner.current
-                LaunchedEffect(provider, lifecycleOwner, state.error) {
+                LaunchedEffect(provider, lifecycleOwner, imageCapture) {
                     provider?.let { cam ->
                         cam.unbindAll()
                         val preview = Preview.Builder().build()
@@ -444,7 +449,7 @@ class PhotoPreviewViewModel @Inject constructor(
 
     fun onNote(text: String) { _ui.value = _ui.value.copy(note = text) }
 
-    /** Save draft + persist note, then hand to the sync queue (S14). */
+    /** Save draft + persist note, then hand to the local evaluation queue (S14). */
     fun submit(ctx: Context, onDone: (String) -> Unit) = viewModelScope.launch {
         val v = _ui.value.visit ?: return@launch
         val withNote = v.copy(noteFa = _ui.value.note.ifBlank { null }, syncState = "submitted")
@@ -453,9 +458,9 @@ class PhotoPreviewViewModel @Inject constructor(
         onDone(v.uuid)
     }
 
-    fun saveMemory(ctx: Context) = viewModelScope.launch {
+    fun saveMemory(ctx: Context, sameAngleOf: String? = null) = viewModelScope.launch {
         val v = _ui.value.visit ?: return@launch
-        v.photoPath?.let { memories.addPhotoMemory(session.userId.value, v.placeId, it, v.uuid, null) }
+        v.photoPath?.let { memories.addPhotoMemory(session.userId.value, v.placeId, it, v.uuid, sameAngleOf) }
     }
 }
 
@@ -463,6 +468,10 @@ class PhotoPreviewViewModel @Inject constructor(
 fun PhotoPreviewScreen(nav: NavHostController, visitUuid: String, vm: PhotoPreviewViewModel = hiltViewModel()) {
     val ctx = LocalContext.current
     val state by vm.ui.collectAsState()
+    // The camera entry remains below this preview so a retake can reset its
+    // one-shot navigation state before returning to it.
+    val cameraVm = nav.previousBackStackEntry?.let { hiltViewModel<CameraViewModel>(it) }
+    val cameraState = cameraVm?.ui?.collectAsState()
     LaunchedEffect(visitUuid) { vm.load(visitUuid) }
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.photo_good), onBack = { nav.popBackStack() }) }) { p ->
         if (!state.ready || state.visit == null) { Loader(Modifier.padding(p)); return@Scaffold }
@@ -476,7 +485,10 @@ fun PhotoPreviewScreen(nav: NavHostController, visitUuid: String, vm: PhotoPrevi
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { nav.popBackStack() }) {
+                TextButton(onClick = {
+                    cameraVm?.resetCapture()
+                    nav.popBackStack()
+                }) {
                     Icon(painterResource(R.drawable.ic_gas_camera_retake), null)
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.retake))
@@ -496,7 +508,11 @@ fun PhotoPreviewScreen(nav: NavHostController, visitUuid: String, vm: PhotoPrevi
                 }
             }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
-            SecondaryAction(stringResource(R.string.save_photo_memory), { vm.saveMemory(ctx) }, Modifier.fillMaxWidth())
+            SecondaryAction(
+                stringResource(R.string.save_photo_memory),
+                { vm.saveMemory(ctx, cameraState?.value?.overlayMemoryId) },
+                Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -509,18 +525,15 @@ class UploadQueueViewModel @Inject constructor(
     private val places: PlaceDao,
     private val repo: VisitRepository,
     private val session: UserSession,
-    private val settings: ir.gashtino.app.domain.repo.SettingsRepository,
 ) : ViewModel() {
     data class Item(val visit: VisitEntity, val titleFa: String?)
-    data class Ui(val items: List<Item> = emptyList(), val wifiOnly: Boolean = false, val ready: Boolean = false)
+    data class Ui(val items: List<Item> = emptyList(), val ready: Boolean = false)
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
     fun load(ctx: Context) = viewModelScope.launch {
-        kotlinx.coroutines.flow.combine(
-            visits.forUserFlow(session.userId.value),
-            kotlinx.coroutines.flow.flow { emit(settings.get(SyncWorker.KEY_WIFI_ONLY) == "1") },
-        ) { l, w ->
+        visits.forUserFlow(session.userId.value)
+            .map { l ->
             // Resolve Persian place names for queue rows (raw ids never reach the UI:
             // unresolvable rows carry null and the screen shows a localized label).
             val names = l.map { it.placeId }.distinct().mapNotNull { pid -> places.byId(pid)?.nameFa?.let { pid to it } }.toMap()
@@ -528,23 +541,21 @@ class UploadQueueViewModel @Inject constructor(
                 l.filter { it.syncState != "draft" || it.photoPath != null }
                     .sortedByDescending { it.capturedAt }
                     .map { Item(it, names[it.placeId]) },
-                w, true,
+                true,
             )
-        }
+            }
             .collect { _ui.value = it }
     }
 
     fun retry(uuid: String, ctx: Context) = viewModelScope.launch {
         visits.setSyncState(uuid, "queued")
-        repo.retry(uuid)
+        runCatching { repo.retry(uuid) }
+            .onFailure { visits.setSyncState(uuid, "retryable_error") }
         SyncWorker.enqueue(ctx)
     }
 
     fun cancel(uuid: String) = viewModelScope.launch { repo.cancel(uuid) }
 
-    fun setWifiOnly(on: Boolean) = viewModelScope.launch {
-        settings.put(SyncWorker.KEY_WIFI_ONLY, if (on) "1" else "0")
-    }
 }
 
 @Composable

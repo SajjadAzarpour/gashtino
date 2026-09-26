@@ -6,7 +6,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Server-derived return episodes (spec §5).
+ * On-device return episodes (spec §5).
  *
  * Default rule: sorted eligible approved captures stay in the same episode until at
  * least [gapHours] (72h default) elapsed since the last eligible visit; a new episode

@@ -88,7 +88,7 @@ Place in: `gashtino/android/app/src/main/res/drawable-nodpi/`
 
 | File | Scene (used where) |
 |---|---|
-| `gas_empty_queue.png` | a paper airplane/parcel resting on an outbox tray, calm (upload queue empty) |
+| `gas_empty_queue.png` | a paper airplane/parcel resting on an outbox tray, calm (local evaluation queue empty) |
 | `gas_empty_rewards.png` | a closed gift box with a ribbon, saffron (rewards empty) |
 | `gas_empty_search.png` | magnifier over a dotted blank map, teal (search no-results) |
 
@@ -108,6 +108,26 @@ Place in: `gashtino/android/app/src/main/res/drawable-nodpi/`
 | File | Scene |
 |---|---|
 | `gas_postcard_default.png` | layered abstract Iranian landscape bands (mountain, garden wall, stars), muted, top & bottom third busy, center calm |
+
+## 5. Concept-support header art (added 2026-09-20)
+
+These wide decorative headers close the largest visual gaps between the implemented screens and the concept direction. They are background atmosphere only; all localized copy remains rendered by the app.
+
+| File | Used on | Look |
+|---|---|---|
+| `gas_passport_header` | Passport overview | Persian garden, mountains, paper routes and stamp cues with quiet center |
+| `gas_memory_header` | Memory timeline | Misty valley, lake, pomegranate branch and blank postcard details |
+| `gas_profile_header` | Profile | Warm garden terrace, mountain ridge and travel-route motifs |
+
+Masters are kept as RGB PNGs under `docs/generated_assets/2026-09-20/png_masters/`; the Android package uses WebP copies in `drawable-nodpi/`.
+
+The same batch also adds three distinct sample destination shots so the first Home/Discover viewport does not repeat the generic garden photo across provinces:
+
+| File | Sample place cue | Look |
+|---|---|---|
+| `gas_destination_garden_rain` | Gilan / north | Rain-washed garden, mist and turquoise pool |
+| `gas_destination_garden_mountain` | Mazandaran / mountain spring | Blossom garden, cypress and mountain water |
+| `gas_destination_garden_desert` | Kerman / desert edge | Pomegranate garden, adobe iwan and desert ridge |
 
 ---
 

@@ -2,6 +2,7 @@ package ir.gashtino.app.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import ir.gashtino.app.ui.pressScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -162,6 +164,103 @@ fun PlaceStatusChip(accessStatus: String) {
     StatusPill(stringResource(labelRes), color)
 }
 
+/** Concept-led brand lockup used on working surfaces that do not need a title bar. */
+@Composable
+fun GashtinoBrandHeader(
+    modifier: Modifier = Modifier,
+    onNotifications: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Teal,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    stringResource(R.string.brand_descriptor),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TealDark,
+                )
+            }
+            Image(
+                painterResource(R.drawable.gashtino_mark),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(52.dp),
+            )
+        }
+        if (onNotifications != null) {
+            IconButton(onClick = onNotifications) {
+                Box {
+                    Icon(
+                        painterResource(R.drawable.ic_gas_bell),
+                        contentDescription = stringResource(R.string.notifications),
+                        tint = Ink,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopStart).size(9.dp),
+                        shape = CircleShape,
+                        color = Pomegranate,
+                    ) {}
+                }
+            }
+        } else {
+            Spacer(Modifier.size(48.dp))
+        }
+    }
+}
+
+/** Decorative editorial header used by the concept's collectible surfaces. */
+@Composable
+fun ScenicHeader(
+    imageRes: Int,
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(148.dp)
+            .clip(RoundedCornerShape(24.dp)),
+    ) {
+        Image(
+            painterResource(imageRes),
+            contentDescription = title,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Ink.copy(alpha = 0.82f)),
+                    ),
+                ),
+        )
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
+            }
+        }
+    }
+}
+
 /** Consistent 3:2 destination photo, one crop per component. */
 @Composable
 fun DestinationHero(place: Place, modifier: Modifier = Modifier) {
@@ -242,12 +341,214 @@ fun DestinationCard(
     }
 }
 
+/** Large editorial destination treatment used by Home's first viewport. */
+@Composable
+fun FeaturedDestinationCard(
+    place: Place,
+    onClick: () -> Unit,
+    distanceKm: Double? = null,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+    ) {
+        Box(Modifier.fillMaxWidth().height(244.dp)) {
+            DestinationHero(place, Modifier.fillMaxSize())
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, Ink.copy(alpha = 0.9f)),
+                    ),
+                ),
+            )
+            Surface(
+                modifier = Modifier.align(Alignment.TopStart).padding(14.dp),
+                color = Color.White.copy(alpha = 0.9f),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_gas_location_crosshair),
+                        null,
+                        Modifier.size(18.dp),
+                        tint = Teal,
+                    )
+                    Fa(
+                        distanceKm?.let { stringResource(R.string.distance_straight, Persian.toPersianDigits(it)) }
+                            ?: stringResource(R.string.near_me),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Ink,
+                    )
+                }
+            }
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(18.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                Text(
+                    stringResource(R.string.home_featured_nearby),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.82f),
+                )
+                Text(
+                    place.nameFa,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    place.introFa,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(10.dp))
+                Surface(color = Saffron, shape = RoundedCornerShape(999.dp)) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.home_feature_cta),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFF3D2500),
+                        )
+                        Icon(
+                            painterResource(R.drawable.ic_gas_chevron_left),
+                            null,
+                            Modifier.size(18.dp),
+                            tint = Color(0xFF3D2500),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeHighlightCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    iconRes: Int,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 118.dp),
+        colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = 0.10f)),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.18f)),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(painterResource(iconRes), null, Modifier.size(28.dp), tint = tint)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Muted)
+        }
+    }
+}
+
+@Composable
+fun SavedDestinationTile(
+    place: Place,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.width(156.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Box(Modifier.fillMaxWidth().height(112.dp)) {
+            DestinationHero(place, Modifier.fillMaxSize())
+            Surface(
+                Modifier.align(Alignment.BottomStart).padding(8.dp).size(32.dp),
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.94f),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_gas_heart_filled),
+                    contentDescription = stringResource(R.string.saved_dest),
+                    tint = Pomegranate,
+                    modifier = Modifier.padding(7.dp),
+                )
+            }
+        }
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+            Text(place.nameFa, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(categoryLabelFor(place.categoryId), style = MaterialTheme.typography.labelSmall, color = Muted)
+        }
+    }
+}
+
+@Composable
+private fun categoryLabelFor(categoryId: String): String = stringResource(
+    when (categoryId) {
+        "historical" -> R.string.cat_historical
+        "natural" -> R.string.cat_natural
+        "village" -> R.string.cat_village
+        "garden" -> R.string.cat_garden
+        else -> R.string.cat_cultural
+    },
+)
+
+@Composable
+fun SeasonalGoalCard(
+    title: String,
+    body: String,
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = RoundedCornerShape(24.dp),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painterResource(R.drawable.ic_gas_pomegranate),
+                null,
+                Modifier.size(70.dp),
+                tint = Pomegranate,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Spacer(Modifier.height(4.dp))
+                Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Spacer(Modifier.height(9.dp))
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape),
+                    color = Teal,
+                    trackColor = Teal.copy(alpha = 0.18f),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun CompactPlaceRow(
     place: Place,
     onClick: () -> Unit,
     distanceKm: Double? = null,
     modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
 ) {
     val press = remember { MutableInteractionSource() }
     Card(
@@ -269,6 +570,7 @@ fun CompactPlaceRow(
                     )
                 }
             }
+            trailing?.invoke()
         }
     }
 }
@@ -317,12 +619,13 @@ fun AchievementBadge(
         onClick = onClick ?: {},
         modifier = modifier,
         colors = CardDefaults.cardColors(
-            containerColor = if (earned) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = if (earned) Card else MaterialTheme.colorScheme.surfaceVariant,
         ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
         shape = RoundedCornerShape(20.dp),
     ) {
-        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(badgeRes), null, Modifier.size(48.dp), alpha = if (earned) 1f else 0.35f)
+        Column(Modifier.padding(14.dp).heightIn(min = 164.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(badgeRes), null, Modifier.size(78.dp), alpha = if (earned) 1f else 0.35f)
             Spacer(Modifier.height(8.dp))
             Text(titleFa, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -516,7 +819,7 @@ fun GroupProgressRow(displayNameFa: String, fraction: Float, you: Boolean, modif
         val selfTag = if (you) " (" + stringResource(R.string.member_you_tag) + ")" else ""
         Text(displayNameFa + selfTag, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.width(96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape))
+        LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape))
     }
 }
 
@@ -748,7 +1051,7 @@ fun OfflineBanner(cachedAgeFa: String, modifier: Modifier = Modifier) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_gas_cloud_off), null, Modifier.size(18.dp), tint = Warning)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.offline_banner, cachedAgeFa), style = MaterialTheme.typography.bodySmall, color = Ink)
+            Text(stringResource(R.string.offline_banner, cachedAgeFa), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

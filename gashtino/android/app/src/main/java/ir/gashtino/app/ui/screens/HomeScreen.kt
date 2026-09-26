@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import ir.gashtino.app.ui.badgeResFor
 import ir.gashtino.app.ui.components.*
 import ir.gashtino.app.ui.riseIn
 import ir.gashtino.app.ui.nav.Routes
+import ir.gashtino.app.ui.theme.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -117,108 +119,128 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
     val app: AppViewModel = hiltViewModel()
     val state by vm.ui.collectAsState()
     LaunchedEffect(Unit) { vm.refresh() }
-    Scaffold { p ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { p ->
         if (!state.ready) { Loader(Modifier.padding(p)); return@Scaffold }
         Column(Modifier.padding(p).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.home_greeting), style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.riseIn(0))
-            Text(stringResource(R.string.app_tagline), style = MaterialTheme.typography.bodyMedium,
+            GashtinoBrandHeader(
+                onNotifications = { nav.navigate(Routes.SETTINGS) },
+                modifier = Modifier.riseIn(0),
+            )
+            Text(
+                stringResource(R.string.home_greeting),
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.riseIn(1),
+            )
+            Text(
+                stringResource(R.string.app_tagline),
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.riseIn(1))
-            Spacer(Modifier.height(8.dp))
+                modifier = Modifier.riseIn(2),
+            )
             val basis = state.basisCityName
             if (basis != null) {
-                Text(stringResource(R.string.home_no_location, basis), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.home_no_location, basis),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(Modifier.height(16.dp))
 
-            SectionTitle(stringResource(R.string.home_nearby), modifier = Modifier.riseIn(2))
-            if (state.nearby.isEmpty()) {
-                Text(stringResource(R.string.home_empty), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val featured = state.nearby.firstOrNull()
+            if (featured != null) {
+                FeaturedDestinationCard(
+                    place = featured.first,
+                    distanceKm = featured.second.takeIf { it > 0 }?.div(1000.0),
+                    onClick = { nav.navigate(Routes.destination(featured.first.id)) },
+                    modifier = Modifier.riseIn(3),
+                )
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.riseIn(3)) {
-                    items(state.nearby, key = { it.first.id }) { (place, distM) ->
-                        DestinationCard(
-                            place = place,
-                            onClick = { nav.navigate(Routes.destination(place.id)) },
-                            distanceKm = if (distM > 0) distM / 1000 else null,
-                            modifier = Modifier.width(240.dp),
-                        )
-                    }
+                Card(Modifier.fillMaxWidth().riseIn(3)) {
+                    Text(
+                        stringResource(R.string.home_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(18.dp),
+                    )
                 }
             }
             Spacer(Modifier.height(16.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.riseIn(4)) {
-                OutlinedCard(onClick = { nav.navigate(Routes.TRIPS) }, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(stringResource(R.string.active_trip), style = MaterialTheme.typography.titleSmall)
-                        Fa(Persian.toPersianDigits(state.tripsOpen.toLong()), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                OutlinedCard(onClick = { nav.navigate(Routes.UPLOAD_QUEUE) }, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(stringResource(R.string.home_pending), style = MaterialTheme.typography.titleSmall)
-                        // Reactive count: the card must not go stale between refreshes
-                        // (same flow that drives the bottom-nav badge).
-                        val pendingNow = app.pendingCount.collectAsState().value
-                        Fa(stringResource(R.string.pending_count, Persian.toPersianDigits(pendingNow.toLong())),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                OutlinedCard(onClick = { nav.navigate(Routes.MISSIONS) }, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(stringResource(R.string.home_mission_next), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.missions_title), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+            Text(stringResource(R.string.home_nearby), style = MaterialTheme.typography.titleMedium, modifier = Modifier.riseIn(4))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.riseIn(5)) {
+                HomeHighlightCard(
+                    title = stringResource(R.string.active_trip),
+                    value = Persian.toPersianDigits(state.tripsOpen.toLong()),
+                    subtitle = stringResource(R.string.trip_planner),
+                    iconRes = R.drawable.ic_gas_trips,
+                    tint = Teal,
+                    onClick = { nav.navigate(Routes.TRIPS) },
+                    modifier = Modifier.weight(1f),
+                )
+                val pendingNow = app.pendingCount.collectAsState().value
+                HomeHighlightCard(
+                    title = stringResource(R.string.home_pending),
+                    value = Persian.toPersianDigits(pendingNow.toLong()),
+                    subtitle = stringResource(R.string.stage_pending_review),
+                    iconRes = R.drawable.ic_gas_upload,
+                    tint = Saffron,
+                    onClick = { nav.navigate(Routes.UPLOAD_QUEUE) },
+                    modifier = Modifier.weight(1f),
+                )
             }
             Spacer(Modifier.height(16.dp))
 
             state.latestStampRule?.let { rule ->
-                SectionTitle(stringResource(R.string.home_latest_stamp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StampBadgeFor(rule)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(stringResource(achievementTitle(rule)), style = MaterialTheme.typography.titleSmall)
-                        state.latestStampPlace?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Card(
+                    Modifier.fillMaxWidth().riseIn(6),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D7)),
+                ) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StampBadgeFor(rule)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.home_latest_stamp), style = MaterialTheme.typography.labelLarge, color = Warning)
+                            Text(stringResource(achievementTitle(rule)), style = MaterialTheme.typography.titleSmall)
+                            state.latestStampPlace?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
             }
 
+            Row(
+                Modifier.fillMaxWidth().riseIn(7),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.home_saved), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { nav.navigate(Routes.SAVED) }) {
+                    Text(stringResource(R.string.home_saved_view_all), color = Teal)
+                }
+            }
             if (state.saved.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.home_saved))
-                LazyColumn(Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.riseIn(8)) {
                     items(state.saved, key = { it.id }) { place ->
-                        CompactPlaceRow(place = place, onClick = { nav.navigate(Routes.destination(place.id)) })
+                        SavedDestinationTile(place = place, onClick = { nav.navigate(Routes.destination(place.id)) })
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+            } else {
+                Text(stringResource(R.string.saved_empty), style = MaterialTheme.typography.bodyMedium, color = Muted)
             }
 
-            SectionTitle(stringResource(R.string.home_season_goal))
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_gas_sun), null, tint = MaterialTheme.colorScheme.secondary)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.a_seasonal_traveler), style = MaterialTheme.typography.titleSmall)
-                        val sName = stringResource(seasonRes(currentSeason()))
-                        Fa(stringResource(R.string.seasonal_goal_hint, sName, Persian.toPersianDigits(state.seasonsThisYear.toLong())),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            Spacer(Modifier.height(18.dp))
+            val sName = stringResource(seasonRes(currentSeason()))
+            SeasonalGoalCard(
+                title = stringResource(R.string.home_season_goal),
+                body = stringResource(R.string.seasonal_goal_hint, sName, Persian.toPersianDigits(state.seasonsThisYear.toLong())),
+                progress = state.seasonsThisYear / 4f,
+                modifier = Modifier.riseIn(9),
+            )
             Spacer(Modifier.height(28.dp))
         }
     }
@@ -226,9 +248,6 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
 
 fun currentSeason(): PersianSeason =
     with(PersianDate.of(java.time.LocalDate.now())) { if (month in 1..3) PersianSeason.SPRING else if (month in 4..6) PersianSeason.SUMMER else if (month in 7..9) PersianSeason.AUTUMN else PersianSeason.WINTER }
-
-@Composable private fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = modifier.padding(bottom = 8.dp))
 
 @Composable
 private fun StampBadgeFor(ruleId: String) {

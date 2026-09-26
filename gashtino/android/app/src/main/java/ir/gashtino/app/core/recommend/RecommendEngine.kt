@@ -20,6 +20,7 @@ data class RecommendRequest(
     val excludeVisited: Set<String> = emptySet(),
     val maxDetourKm: Double = 60.0,
     val differentCategoryNudge: String? = null,
+    val transport: String = "car",
 )
 
 data class Recommendation(
@@ -39,6 +40,12 @@ class RecommendEngine {
             }
             val distKm = req.origin?.let { Geo.distanceMeters(it, p.point) / 1000.0 }
             if (distKm != null && distKm > req.maxDetourKm) return@mapNotNull null
+            val speedKmPerHour = when (req.transport) {
+                "walk" -> 5.0
+                "bicycle" -> 16.0
+                else -> 50.0
+            }
+            val travelMinutes = distKm?.let { (it / speedKmPerHour * 60.0).toInt() } ?: 0
             var score = 0.0
             val reasons = mutableListOf<String>()
             if (p.interestCategoryMatches(req.interests)) { score += 5.0; reasons += "interest" }
@@ -47,9 +54,9 @@ class RecommendEngine {
                 reasons += if (distKm <= 5) "nearby" else "nearby_region"
             }
             if (p.accessStatus == "open") score += 1.5 else if (p.accessStatus == "unknown") score += 0.3
-            if (req.availableMinutes != null && (p.typicalMinutes ?: 60) <= req.availableMinutes) {
+            if (req.availableMinutes != null && (p.typicalMinutes ?: 60) + travelMinutes <= req.availableMinutes) {
                 score += 1.0; reasons += "time_fit"
-            } else if (req.availableMinutes != null && (p.typicalMinutes ?: 60) > req.availableMinutes) {
+            } else if (req.availableMinutes != null && (p.typicalMinutes ?: 60) + travelMinutes > req.availableMinutes) {
                 score -= 2.0 // too long for the window
             }
             if (req.excludeVisited.contains(p.id)) score -= 100.0

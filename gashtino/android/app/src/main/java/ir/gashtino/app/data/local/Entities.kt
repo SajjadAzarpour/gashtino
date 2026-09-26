@@ -6,12 +6,12 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Room schema. UUID string primary keys throughout so future server sync can merge
- * by stable IDs (spec §9). Timestamps stored as UTC epoch millis; display converts
+ * Room schema. UUID string primary keys throughout so local records remain stable
+ * across process restarts (spec §9). Timestamps stored as UTC epoch millis; display converts
  * through Asia/Tehran (spec §3). Lists/geometry stored as JSON strings.
  *
- * NOTE (docs/BLOCKERS.md): this is the offline dev datastore; the production seam is
- * the repository interfaces in `data/repo/` with a server-backed implementation later.
+ * This is the complete offline datastore for the app; repository interfaces keep
+ * persistence and domain rules testable.
  */
 
 @Entity(tableName = "geography")
@@ -171,6 +171,10 @@ data class TripEntity(
     val nameFa: String,
     val startEpochDay: Long? = null,
     val endEpochDay: Long? = null,
+    /** Structured itinerary metadata; notes remain free-form user text. */
+    val startPlaceId: String? = null,
+    val endPlaceId: String? = null,
+    val transportMode: String = "car",
     val companionIds: String = "[]",
     val notesFa: String = "",
     val closedAt: Long? = null,
@@ -289,7 +293,7 @@ data class RecentSearchEntity(
     val at: Long,
 )
 
-/** Small key-value settings table (user prefs incl. starting city, wifi-only, reduced motion). */
+/** Small key-value settings table (user prefs incl. starting city and reduced motion). */
 @Entity(tableName = "settings")
 data class SettingsEntity(
     @PrimaryKey val key: String,

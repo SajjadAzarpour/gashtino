@@ -21,9 +21,10 @@ import kotlin.coroutines.resume
  * One-shot foreground location only (rule: never background location).
  *
  * Uses the platform LocationManager (no Google Play Services dependency, so the core
- * loop works on devices without it). Approximate permission is accepted — coarse still
- * powers discovery; visit capture requests precise at action time (S10/S11). Returns
- * null on timeout/denial so the UI shows measured uncertainty, never an accusation.
+ * loop works on devices without it). GPS is the only provider used: the offline app
+ * never asks Android for a network-derived location. Approximate permission is accepted
+ * — coarse still powers discovery; visit capture requests precise at action time (S10/S11).
+ * Returns null on timeout/denial so the UI shows measured uncertainty, never an accusation.
  */
 @Singleton
 class LocationProvider @Inject constructor(@ApplicationContext private val context: Context) {
@@ -40,7 +41,7 @@ class LocationProvider @Inject constructor(@ApplicationContext private val conte
     suspend fun requestFresh(timeoutMs: Long = 8_000): LocationSample? {
         if (!hasLocationPermission) return null
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        val providers = listOf(LocationManager.GPS_PROVIDER)
             .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
         val fresh = withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<LocationSample?> { cont ->
@@ -63,7 +64,7 @@ class LocationProvider @Inject constructor(@ApplicationContext private val conte
         if (fresh != null) return fresh
         // Fall back to the freshest last-known fix; age policy flags it as stale.
         var sample: LocationSample? = null
-        for (p in providers + LocationManager.PASSIVE_PROVIDER) {
+        for (p in providers) {
             runCatching {
                 val loc = lm.getLastKnownLocation(p) ?: return@runCatching
                 if (sample == null || loc.time > (sample?.capturedAt?.toEpochMilli() ?: 0)) {

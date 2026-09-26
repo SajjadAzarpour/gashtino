@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,7 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Database(
-    version = 1,
+    version = 2,
     exportSchema = true,
     entities = [
         GeographyEntity::class,
@@ -41,6 +43,7 @@ abstract class GashtinoDatabase : RoomDatabase() {
     abstract fun geography(): GeographyDao
     abstract fun places(): PlaceDao
     abstract fun saved(): SavedPlaceDao
+    abstract fun userData(): UserDataDao
     abstract fun visits(): VisitDao
     abstract fun grants(): GrantDao
     abstract fun memories(): MemoryDao
@@ -65,12 +68,14 @@ object DatabaseModule {
     @Singleton
     fun provideDb(@ApplicationContext context: Context): GashtinoDatabase =
         Room.databaseBuilder(context, GashtinoDatabase::class.java, GashtinoDatabase.NAME)
+            .addMigrations(MIGRATION_1_2)
             .fallbackToDestructiveMigration()
             .build()
 
     @Provides fun provideGeographyDao(db: GashtinoDatabase) = db.geography()
     @Provides fun providePlaceDao(db: GashtinoDatabase) = db.places()
     @Provides fun provideSavedPlaceDao(db: GashtinoDatabase) = db.saved()
+    @Provides fun provideUserDataDao(db: GashtinoDatabase) = db.userData()
     @Provides fun provideVisitDao(db: GashtinoDatabase) = db.visits()
     @Provides fun provideGrantDao(db: GashtinoDatabase) = db.grants()
     @Provides fun provideMemoryDao(db: GashtinoDatabase) = db.memories()
@@ -82,6 +87,15 @@ object DatabaseModule {
     @Provides fun provideSearchHistoryDao(db: GashtinoDatabase) = db.searchHistory()
     @Provides fun provideSettingsDao(db: GashtinoDatabase) = db.settings()
     @Provides fun provideAuditDao(db: GashtinoDatabase) = db.audit()
+}
+
+/** Preserve existing trips when structured planner fields are introduced. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE trips ADD COLUMN startPlaceId TEXT")
+        db.execSQL("ALTER TABLE trips ADD COLUMN endPlaceId TEXT")
+        db.execSQL("ALTER TABLE trips ADD COLUMN transportMode TEXT NOT NULL DEFAULT 'car'")
+    }
 }
 
 /**

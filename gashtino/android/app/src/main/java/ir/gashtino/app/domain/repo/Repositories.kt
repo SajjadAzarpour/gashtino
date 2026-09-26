@@ -9,6 +9,7 @@ import ir.gashtino.app.core.award.UserProgress
 import ir.gashtino.app.core.episodes.EligibleCapture
 import ir.gashtino.app.core.episodes.Episode
 import ir.gashtino.app.core.episodes.EpisodeEngine
+import ir.gashtino.app.core.geo.Geo
 import ir.gashtino.app.core.geo.GeoPoint
 import ir.gashtino.app.core.geo.LocationSample
 import ir.gashtino.app.core.time.season
@@ -22,10 +23,12 @@ import ir.gashtino.app.data.local.AuditEventEntity
 import ir.gashtino.app.data.local.ContributionDao
 import ir.gashtino.app.data.local.GrantDao
 import ir.gashtino.app.data.local.GrantEntity
+import ir.gashtino.app.data.local.GeographyDao
 import ir.gashtino.app.data.local.MemoryDao
 import ir.gashtino.app.data.local.PlaceDao
 import ir.gashtino.app.data.local.VisitDao
 import ir.gashtino.app.data.local.VisitEntity
+import ir.gashtino.app.data.local.SettingsDao
 import ir.gashtino.app.data.repo.toDomain
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
@@ -35,11 +38,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Local development adapter for "the server" (docs/DECISIONS.md D-07):
- * verification decisions and award grants are computed by the same deterministic
- * pure engines a future backend would run, executed on-device with Room as the
- * durable ledger. The surface mirrors the planned /v1 API (draft → submit →
- * status → appeal) so a remote implementation can replace this package alone.
+ * On-device repository: verification decisions and award grants are computed by
+ * deterministic pure engines and stored in Room as the durable local ledger.
+ * All visit operations in this app remain on the device.
  */
 
 @Singleton
@@ -50,6 +51,8 @@ class PassportRepository @Inject constructor(
     private val memories: MemoryDao,
     private val contributions: ContributionDao,
     private val audit: AuditDao,
+    private val geography: GeographyDao,
+    private val settings: SettingsDao,
 ) {
     private val episodeEngine = EpisodeEngine()
 
@@ -101,13 +104,18 @@ class PassportRepository @Inject constructor(
         }.associateBy { it.placeId }
 
         val categories = approved.mapNotNull { places.byId(it.placeId)?.categoryId }.toSet()
+        val homeCenter = settings.get(UserSession.KEY_CITY)?.let { geography.byId(it) }
+            ?.let { if (it.lat != null && it.lng != null) GeoPoint(it.lat, it.lng) else null }
+        val placesWithinHome = if (homeCenter == null) 0 else approved.mapNotNull { visit ->
+            places.byId(visit.placeId)?.toDomain()?.takeIf { Geo.distanceMeters(homeCenter, it.point) <= 30_000.0 }?.id
+        }.toSet().size
         val byProvinceCounties: Map<String, Set<String>> = approved.mapNotNull { v ->
             val p = places.byId(v.placeId)
             p?.let { it.provinceId to it.countyId }
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
         val userProgress = UserProgress(
             approvedDestinationCount = episodesByPlace.size,
-            distinctPlacesWithin30kmOfHomeCity = 0,
+            distinctPlacesWithin30kmOfHomeCity = placesWithinHome,
             distinctCategories = categories,
             villageCount = approved.count { places.byId(it.placeId)?.categoryId == "village" },
             maxCountiesInOneProvince = byProvinceCounties.values.maxOfOrNull { it.size } ?: 0,
@@ -121,7 +129,13 @@ class PassportRepository @Inject constructor(
             }.filter { it.year == nowYear }.map { it.season() }.toSet(),
         )
 
-        val projection = AwardProjection(userProgress, placeProgress, grants.allKeys().map { it.substringAfter(":") }.toSet())
+        // Grant ids are stored globally as "userId:rule-key". Only this user's
+        // keys belong in the projection; a global list would let one user's
+        // award suppress the same award for every other user.
+        val grantedKeys = grants.keysForUser(userId)
+            .map { it.removePrefix("$userId:") }
+            .toSet()
+        val projection = AwardProjection(userProgress, placeProgress, grantedKeys)
         val engine = AwardEngine(SeedRules.ALL)
         for (g in engine.evaluate(projection)) {
             grants.insert(
@@ -142,7 +156,9 @@ class PassportRepository @Inject constructor(
     suspend fun revokeVisit(uuid: String, actor: String) {
         val v = visits.byUuid(uuid) ?: return
         visits.setDecision(uuid, "revoked", "[]", v.receiptAt ?: System.currentTimeMillis())
-        grants.revokeForPlace(v.placeId)
+        // A correction for one person's visit must not revoke another person's
+        // valid place awards.
+        grants.revokeForPlace(v.userId, v.placeId)
         audit.append(AuditEventEntity(0, System.currentTimeMillis(), actor, "visit_revoked", uuid,
             "{\"placeId\":\"${v.placeId}\"}"))
         recompute(v.userId)
@@ -172,7 +188,7 @@ class VisitRepository @Inject constructor(
 ) {
     private val engine = VerificationEngine()
 
-    /** Durably persists a draft BEFORE any upload (spec §9: never lose evidence). */
+    /** Durably persists a draft BEFORE local evaluation (spec §9: never lose evidence). */
     suspend fun createDraft(
         userId: String, placeId: String,
         lat: Double, lng: Double, accuracyMeters: Double, sampleAgeSeconds: Long,
@@ -265,8 +281,8 @@ class VisitRepository @Inject constructor(
     suspend fun cancel(uuid: String) = visits.cancel(uuid)
 
     /**
-     * Appeal opens a review record (state stays auditable). Local dev adapter
-     * re-runs evaluation; production replaces this with the human review queue.
+     * Appeal opens an auditable local review record and re-runs the deterministic
+     * evaluation against the stored evidence.
      */
     suspend fun appeal(uuid: String, userId: String): VisitEntity? {
         val v = visits.byUuid(uuid) ?: return null

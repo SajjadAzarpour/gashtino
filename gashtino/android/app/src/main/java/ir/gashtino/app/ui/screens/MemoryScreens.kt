@@ -1,8 +1,11 @@
 package ir.gashtino.app.ui.screens
 
 import android.content.Context
+import android.net.Uri
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,10 +62,12 @@ import ir.gashtino.app.ui.components.*
 import ir.gashtino.app.ui.nav.Routes
 import ir.gashtino.app.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
@@ -80,7 +85,9 @@ class MemoriesViewModel @Inject constructor(
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
-    fun load() = viewModelScope.launch {
+    fun load() = viewModelScope.launch { reload(_ui.value.filter) }
+
+    private suspend fun reload(filter: String) {
         val uid = session.userId.value
         val mem = memories.flowOnce(uid)
         _ui.value = Ui(
@@ -88,12 +95,13 @@ class MemoriesViewModel @Inject constructor(
             items = mem.map { m ->
                 Item(m, m.placeId?.let { places.place(it)?.nameFa }, persianFormat(persianOf(m.createdAt)))
             },
+            filter = filter,
         )
     }
 
-    fun setFilter(f: String) { _ui.value = _ui.value.copy(filter = f); load() }
+    fun setFilter(f: String) = viewModelScope.launch { reload(f) }
 
-    fun delete(id: String) = viewModelScope.launch { memories.delete(id); load() }
+    fun delete(id: String) = viewModelScope.launch { memories.delete(id); reload(_ui.value.filter) }
 }
 
 @Composable
@@ -102,8 +110,15 @@ fun MemoriesScreen(nav: NavHostController, vm: MemoriesViewModel = hiltViewModel
     LaunchedEffect(Unit) { vm.load() }
     // Delete confirmation (memories are user content — never delete on a bare tap).
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedMemory by remember { mutableStateOf<MemoriesViewModel.Item?>(null) }
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.memories_title), onBack = { nav.popBackStack() }) }) { p ->
         Column(Modifier.padding(p)) {
+            ScenicHeader(
+                imageRes = R.drawable.gas_memory_header,
+                title = stringResource(R.string.memories_title),
+                subtitle = stringResource(R.string.app_tagline),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            )
             LazyRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val filters = listOf("all" to R.string.filter_all, "photo" to R.string.f_photo, "voice" to R.string.f_voice,
                     "note" to R.string.f_note, "capsule" to R.string.f_capsule)
@@ -116,7 +131,11 @@ fun MemoriesScreen(nav: NavHostController, vm: MemoriesViewModel = hiltViewModel
                 }
             }
             // Derive the visible list from tracked state so filter/delete recompose the list.
-            val shown = if (state.filter == "all") state.items else state.items.filter { it.memory.kind == state.filter }
+            val shown = when (state.filter) {
+                "all" -> state.items
+                "capsule" -> state.items.filter { it.memory.unlockEpochMs != null || it.memory.unlockOnNextEpisode }
+                else -> state.items.filter { it.memory.kind == state.filter }
+            }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shown, key = { it.memory.id }) { item ->
                     MemoryCard(
@@ -124,7 +143,7 @@ fun MemoriesScreen(nav: NavHostController, vm: MemoriesViewModel = hiltViewModel
                         dateFa = item.dateFa,
                         kind = item.memory.kind,
                         private = item.memory.unlockEpochMs != null || item.memory.unlockOnNextEpisode,
-                        onClick = { pendingDelete = item.memory.id },
+                        onClick = { selectedMemory = item },
                         image = item.memory.filePath?.let { path -> { UserPhoto(path, null, Modifier.size(56.dp)) } },
                     )
                 }
@@ -149,6 +168,78 @@ fun MemoriesScreen(nav: NavHostController, vm: MemoriesViewModel = hiltViewModel
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+    selectedMemory?.let { item ->
+        AlertDialog(
+            onDismissRequest = { selectedMemory = null },
+            title = { Text(item.placeName ?: stringResource(R.string.memory_detail_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item.memory.filePath?.let { path ->
+                        if (item.memory.kind == "photo") {
+                            UserPhoto(path, null, Modifier.fillMaxWidth().height(220.dp))
+                        } else if (item.memory.kind == "voice") {
+                            VoiceMemoryPlayer(path)
+                        } else {
+                            Text(stringResource(R.string.memory_file_saved), style = MaterialTheme.typography.bodySmall, color = Muted)
+                        }
+                    }
+                    item.memory.text?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    if (item.memory.filePath == null && item.memory.text.isNullOrBlank()) {
+                        Text(stringResource(R.string.memory_no_content), color = Muted)
+                    }
+                    Text(item.dateFa, style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedMemory = null }) { Text(stringResource(R.string.close)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingDelete = item.memory.id
+                    selectedMemory = null
+                }) { Text(stringResource(R.string.delete_confirm_word)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun VoiceMemoryPlayer(path: String) {
+    val context = LocalContext.current
+    val player = remember(path) {
+        runCatching { MediaPlayer.create(context, Uri.fromFile(File(path))) }.getOrNull()
+    }
+    var playing by remember(path) { mutableStateOf(false) }
+    DisposableEffect(player) {
+        player?.setOnCompletionListener {
+            playing = false
+            runCatching { it.seekTo(0) }
+        }
+        onDispose { runCatching { player?.release() } }
+    }
+    if (player == null) {
+        Text(stringResource(R.string.audio_unavailable), style = MaterialTheme.typography.bodySmall, color = Muted)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                runCatching {
+                    if (player.isPlaying) {
+                        player.pause()
+                        playing = false
+                    } else {
+                        player.start()
+                        playing = true
+                    }
+                }
+            }) {
+                Icon(
+                    painterResource(if (playing) R.drawable.ic_gas_pause else R.drawable.ic_gas_play),
+                    stringResource(if (playing) R.string.pause_memory else R.string.play_memory),
+                )
+            }
+            Text(stringResource(if (playing) R.string.pause_memory else R.string.play_memory))
+        }
     }
 }
 
@@ -176,6 +267,7 @@ class VoiceMemoryViewModel @Inject constructor(
     private var maxSeconds = 60
     private var job: kotlinx.coroutines.Job? = null
     private var accumulated = 0
+    private var persisted = false
 
     fun start(ctx: Context) {
         if (!ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE)) {
@@ -195,6 +287,7 @@ class VoiceMemoryViewModel @Inject constructor(
             }
         }
         recorder = r
+        persisted = false
         accumulated = 0
         _ui.value = _ui.value.copy(phase = Phase.RECORDING, path = file.absolutePath, error = null)
         job = viewModelScope.launch {
@@ -243,13 +336,53 @@ class VoiceMemoryViewModel @Inject constructor(
 
     fun save(placeId: String, onDone: () -> Unit) = viewModelScope.launch {
         val path = _ui.value.path ?: return@launch
+        if (_ui.value.phase != Phase.PREVIEW) return@launch
+        _ui.value = _ui.value.copy(phase = Phase.SAVING)
         memories.addVoice(session.userId.value, placeId, path, accumulated)
+        persisted = true
         onDone()
     }
 
+    fun importVoice(ctx: Context, uri: Uri, placeId: String, onDone: () -> Unit) = viewModelScope.launch {
+        if (_ui.value.phase != Phase.IDLE) return@launch
+        val result = withContext(Dispatchers.IO) { media.importVoice(uri) }
+        val file = result.file
+        if (file == null) {
+            val message = when (result.failure) {
+                MediaStore.VoiceImportFailure.TOO_LONG -> ctx.getString(R.string.voice_import_too_long)
+                MediaStore.VoiceImportFailure.INVALID -> ctx.getString(R.string.voice_import_invalid)
+                else -> ctx.getString(R.string.voice_import_failed)
+            }
+            _ui.value = _ui.value.copy(error = message)
+            return@launch
+        }
+        _ui.value = _ui.value.copy(phase = Phase.SAVING, path = file.absolutePath, seconds = result.durationSec, error = null)
+        val saved = runCatching { memories.addVoice(session.userId.value, placeId, file.absolutePath, result.durationSec) }.isSuccess
+        if (saved) {
+            persisted = true
+            onDone()
+        } else {
+            media.deleteFile(file.absolutePath)
+            _ui.value = _ui.value.copy(phase = Phase.IDLE, path = null, seconds = 0, error = ctx.getString(R.string.voice_import_failed))
+        }
+    }
+
+    /** Discard an unsaved recording and remove its private file. */
+    fun discard() {
+        job?.cancel()
+        runCatching { recorder?.stop() }
+        runCatching { recorder?.release() }
+        recorder = null
+        if (!persisted) _ui.value.path?.let(media::deleteFile)
+        _ui.value = _ui.value.copy(path = null, phase = Phase.IDLE, seconds = 0)
+    }
+
     override fun onCleared() {
+        job?.cancel()
+        runCatching { recorder?.stop() }
         runCatching { recorder?.release() }
         runCatching { player?.release() }
+        if (!persisted) _ui.value.path?.let(media::deleteFile)
     }
 }
 
@@ -259,8 +392,17 @@ fun VoiceMemoryScreen(nav: NavHostController, placeId: String, vm: VoiceMemoryVi
     val ctx = LocalContext.current
     val state by vm.ui.collectAsState()
     val mic = rememberPermissionState(android.Manifest.permission.RECORD_AUDIO)
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.importVoice(ctx, it, placeId) { nav.popBackStack() } }
+    }
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.voice_title), onBack = { nav.popBackStack() }) }) { p ->
         Column(Modifier.padding(p).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (state.phase == VoiceMemoryViewModel.Phase.IDLE) {
+                OutlinedButton(onClick = { importLauncher.launch(arrayOf("audio/*")) }) {
+                    Text(stringResource(R.string.import_voice))
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             if (!mic.status.isGranted) {
                 Text(stringResource(R.string.mic_perm_body), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
@@ -287,7 +429,9 @@ fun VoiceMemoryScreen(nav: NavHostController, placeId: String, vm: VoiceMemoryVi
                             IconButton(onClick = { vm.resume(ctx) }) { Icon(painterResource(R.drawable.ic_gas_play), stringResource(R.string.record), modifier = Modifier.size(48.dp)) }
                         VoiceMemoryViewModel.Phase.PREVIEW -> {
                             IconButton(onClick = { vm.togglePreview() }) { Icon(painterResource(R.drawable.ic_gas_play), null, modifier = Modifier.size(48.dp)) }
-                            IconButton(onClick = { nav.popBackStack() }) { Icon(painterResource(R.drawable.ic_gas_trash), stringResource(R.string.delete_confirm), modifier = Modifier.size(48.dp)) }
+                            IconButton(onClick = { vm.discard(); nav.popBackStack() }) {
+                                Icon(painterResource(R.drawable.ic_gas_trash), stringResource(R.string.delete_confirm), modifier = Modifier.size(48.dp))
+                            }
                         }
                     }
                 }
@@ -340,10 +484,11 @@ class SameAngleViewModel @Inject constructor(
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
-    fun load(placeId: String) = viewModelScope.launch {
+    fun load(placeId: String, memoryId: String?) = viewModelScope.launch {
         val uid = session.userId.value
         val cands = memories.byPlaceOnce(uid, placeId).filter { it.filePath != null && it.kind == "photo" }
-        _ui.value = Ui(places.place(placeId), cands.firstOrNull()?.filePath, cands)
+        val chosen = cands.firstOrNull { it.id == memoryId } ?: cands.firstOrNull()
+        _ui.value = Ui(places.place(placeId), chosen?.filePath, cands)
     }
 
     fun pick(m: MemoryEntity) { _ui.value = _ui.value.copy(previousPath = m.filePath) }
@@ -360,7 +505,7 @@ class SameAngleViewModel @Inject constructor(
 @Composable
 fun SameAngleScreen(nav: NavHostController, placeId: String, memoryId: String, vm: SameAngleViewModel = hiltViewModel()) {
     val state by vm.ui.collectAsState()
-    LaunchedEffect(placeId) { vm.load(placeId) }
+    LaunchedEffect(placeId, memoryId) { vm.load(placeId, memoryId) }
     Scaffold(topBar = { GashtinoTopBar(stringResource(R.string.same_angle), onBack = { nav.popBackStack() }) }) { p ->
         Column(Modifier.padding(p).padding(16.dp)) {
             Text(stringResource(R.string.previous_photo), style = MaterialTheme.typography.titleSmall)
@@ -529,13 +674,21 @@ class PostcardViewModel @Inject constructor(
         val bmp = android.graphics.Bitmap.createBitmap(1080, 810, android.graphics.Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bmp)
         canvas.drawColor(android.graphics.Color.parseColor("#FFF9EF"))
-        u.chosenPhoto?.takeIf { !it.startsWith("res://") }?.let { f ->
+        val source = u.chosenPhoto?.let { path ->
             runCatching {
-                android.graphics.BitmapFactory.decodeFile(f)?.let { b ->
-                    canvas.drawBitmap(android.graphics.Bitmap.createScaledBitmap(b, 1080, 607, true), 0f, 0f, android.graphics.Paint())
-                    b.recycle()
+                if (path.startsWith("res://")) {
+                    val resId = ctx.resources.getIdentifier(path.removePrefix("res://"), "drawable", ctx.packageName)
+                    if (resId != 0) android.graphics.BitmapFactory.decodeResource(ctx.resources, resId) else null
+                } else {
+                    android.graphics.BitmapFactory.decodeFile(path)
                 }
-            }
+            }.getOrNull()
+        } ?: android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.gas_postcard_default)
+        source?.let { bitmap ->
+            val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, 1080, 607, true)
+            canvas.drawBitmap(scaled, 0f, 0f, android.graphics.Paint())
+            if (scaled !== bitmap) scaled.recycle()
+            if (!u.chosenPhoto.orEmpty().startsWith("res://")) bitmap.recycle()
         }
         // Caption + date only if enabled; stamp corner uses the vector badge.
         val paint = android.graphics.Paint().apply {
@@ -592,8 +745,18 @@ fun PostcardScreen(nav: NavHostController, placeId: String, vm: PostcardViewMode
             Text(stringResource(R.string.choose_photo), style = MaterialTheme.typography.titleSmall)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(state.photos, key = { it }) { path ->
-                    UserPhoto(path.takeIf { !it.startsWith("res://") }, null,
-                        Modifier.size(64.dp).pointerInput(path) { detectTapGestures { vm.choose(path) } })
+                    val thumbnail = Modifier.size(64.dp).pointerInput(path) { detectTapGestures { vm.choose(path) } }
+                    if (path.startsWith("res://")) {
+                        val res = photoResId(path.removePrefix("res://"))
+                        Image(
+                            painterResource(if (res != 0) res else R.drawable.gas_postcard_default),
+                            null,
+                            thumbnail,
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        UserPhoto(path, null, thumbnail)
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
